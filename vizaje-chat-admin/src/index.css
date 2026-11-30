@@ -21,3 +21,36 @@
     @apply bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
   }
 }
+
+/* прототип альтернативного стиля админки («dusk») — см. theme/useUiStyle.ts.
+   Включается классом .dusk на <html> (отдельно от .dark — у градиента и
+   карточек есть своя светлая и тёмная версия). Токены и шрифт — с реальных
+   скринов hark.com через Refero (sign_id 1437, screens 510127f6.../86af37a0...):
+   светлая тема — тёплый «закатный» градиент, тёмная — холодный «ночной» */
+html.dusk {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+}
+html.dusk body {
+  background: linear-gradient(135deg, #356083 0%, #6a8da0 45%, #99adb1 75%, #eff1ef 100%);
+  background-attachment: fixed;
+}
+html.dusk.dark body {
+  background: linear-gradient(135deg, #232739 0%, #2d3457 45%, #5b6b9f 75%, #707ba3 100%);
+  background-attachment: fixed;
+}
+
+/* «стеклянная» карточка-панель — переопределяет bg-white/zinc-900 + border-zinc-*
+   у .ui-panel (App.tsx), когда на <html> есть .dusk; выше по specificity, чем
+   одиночные utility-классы (html.dusk .ui-panel — 2 типа + 1 класс), поэтому
+   работает чисто через CSS, без JS-состояния и его рассинхронизации */
+html.dusk .ui-panel {
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-color: rgba(255, 255, 255, 0.6);
+}
+html.dusk.dark .ui-panel {
+  background: rgba(35, 39, 57, 0.6);
+  border-color: rgba(255, 255, 255, 0.12);
+}

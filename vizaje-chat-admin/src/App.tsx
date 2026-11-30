@@ -20,8 +20,13 @@ const AnalyticsPage = lazy(() =>
 
 type Screen = 'chat' | 'settings' | 'analytics'
 
+// ui-panel — класс-маркер: в обычном виде ничего не делает, оформление даёт
+// bg-white/border ниже; когда на <html> есть .dusk (прототип, useUiStyle.ts),
+// index.css переопределяет background/border через селектор html.dusk .ui-panel —
+// тот же приём, что у .dark, без JS-состояния, поэтому никакой рассинхронизации
+// между компонентами (ConversationList, App и т.д. читают "свою" html.dusk сами)
 const panelClass =
-	'min-w-0 flex-col overflow-hidden bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200 dark:md:border-zinc-800'
+	'ui-panel min-w-0 flex-col overflow-hidden bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200 dark:md:border-zinc-800'
 
 function App() {
 	const [token, setToken] = useState(localStorage.getItem('admin_token'))

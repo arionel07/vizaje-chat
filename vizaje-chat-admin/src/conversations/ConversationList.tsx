@@ -43,6 +43,7 @@ import { SoundToggle } from '../notifications/SoundToggle'
 import { ensureWebPushSubscription } from '../notifications/webpush'
 import { ProductSearch } from '../products/ProductSearch'
 import { ThemeToggle } from '../theme/ThemeToggle'
+import { UiStyleToggle } from '../theme/UiStyleToggle'
 
 const NOTIFICATION_TEXT_LIMIT = 200
 
@@ -466,6 +467,7 @@ export function ConversationList({
 				<h1 className="text-xl font-semibold tracking-tight">Беседы</h1>
 				<div className="flex items-center">
 					<SoundToggle />
+					<UiStyleToggle />
 					<ThemeToggle compact />
 					<button
 						type="button"
