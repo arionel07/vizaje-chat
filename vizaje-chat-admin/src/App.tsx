@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MessageSquareText } from 'lucide-react'
+import { ChevronRight, MessageSquareText } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { LoginForm } from './auth/LoginForm'
 import { ChatWindow } from './chat/ChatWindow'
@@ -20,13 +20,13 @@ const AnalyticsPage = lazy(() =>
 
 type Screen = 'chat' | 'settings' | 'analytics'
 
-// ui-panel — класс-маркер: в обычном виде ничего не делает, оформление даёт
-// bg-white/border ниже; когда на <html> есть .dusk (прототип, useUiStyle.ts),
-// index.css переопределяет background/border через селектор html.dusk .ui-panel —
-// тот же приём, что у .dark, без JS-состояния, поэтому никакой рассинхронизации
-// между компонентами (ConversationList, App и т.д. читают "свою" html.dusk сами)
-const panelClass =
-	'ui-panel min-w-0 flex-col overflow-hidden bg-white dark:bg-zinc-900 md:rounded-2xl md:border md:border-zinc-200 dark:md:border-zinc-800'
+// sidebar — полупрозрачная карточка (градиент фона продолжается под ней, см.
+// index.css), поверх списка бесед; на телефоне занимает весь экран без скругления
+const sidebarPanelClass =
+	'min-w-0 flex-col overflow-hidden bg-[rgba(250,250,250,0.92)] dark:bg-[rgba(14,14,14,0.92)] md:rounded-[24px]'
+// чат — без собственного фона/рамки: градиент страницы виден прямо под сообщениями,
+// как в макете (ui-panel — класс-маркер для совместимости, сейчас ничего не переопределяет)
+const chatPanelClass = 'ui-panel min-w-0 flex-col overflow-hidden'
 
 function App() {
 	const [token, setToken] = useState(localStorage.getItem('admin_token'))
@@ -98,49 +98,49 @@ function App() {
 	const showMain = screen !== 'chat' || !!selected
 
 	// Телефон: один экран — список или чат/настройки/аналитика. От md: две колонки.
+	// На ПК свёрнутый sidebar не просто прячется — рядом остаётся компактный
+	// круглый элемент (кнопка «развернуть»), как в макете
 	return (
-		<div className="flex h-dvh md:gap-3 md:p-3">
-			<aside
-				className={`${panelClass} ${showMain ? 'hidden' : 'flex'} ${sidebarCollapsed ? 'md:hidden' : 'md:flex'} w-full md:w-[360px] md:shrink-0`}
-			>
-				<ConversationList
-					token={token}
-					onSelect={c => {
-						setScreen('chat')
-						setSelected(c)
-					}}
-					onSync={syncSelected}
-					selectedId={selected?.id ?? null}
-					refreshKey={refreshKey}
-					onLogout={logout}
-					onOpenSettings={() => {
-						setSelected(null)
-						setScreen('settings')
-					}}
-					onOpenAnalytics={() => {
-						setSelected(null)
-						setScreen('analytics')
-					}}
-					operators={operators}
-				/>
-			</aside>
-			{/* «ручка» сворачивания списка бесед — только ПК; сидит между панелями,
-			    не перекрывает содержимое ни одной из них (в отличие от плавающей
-			    кнопки поверх шапки чата) */}
-			<button
-				type="button"
-				onClick={toggleSidebar}
-				aria-label={sidebarCollapsed ? 'Показать список бесед' : 'Скрыть список бесед'}
-				title={sidebarCollapsed ? 'Показать список бесед' : 'Скрыть список бесед'}
-				className="hidden w-4 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-300 transition-colors hover:bg-zinc-200/60 hover:text-zinc-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-300 dark:focus-visible:ring-zinc-300/30"
-			>
-				{sidebarCollapsed ? (
-					<ChevronRight aria-hidden="true" className="h-4 w-4" />
-				) : (
-					<ChevronLeft aria-hidden="true" className="h-4 w-4" />
-				)}
-			</button>
-			<main className={`${panelClass} ${showMain ? 'flex' : 'hidden md:flex'} flex-1`}>
+		<div className="flex h-dvh md:gap-4 md:p-6">
+			{!sidebarCollapsed && (
+				<aside
+					className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} w-full md:flex md:w-[360px] md:shrink-0`}
+				>
+					<ConversationList
+						token={token}
+						onSelect={c => {
+							setScreen('chat')
+							setSelected(c)
+						}}
+						onSync={syncSelected}
+						selectedId={selected?.id ?? null}
+						refreshKey={refreshKey}
+						onLogout={logout}
+						onOpenSettings={() => {
+							setSelected(null)
+							setScreen('settings')
+						}}
+						onOpenAnalytics={() => {
+							setSelected(null)
+							setScreen('analytics')
+						}}
+						operators={operators}
+						onCollapseSidebar={toggleSidebar}
+					/>
+				</aside>
+			)}
+			{sidebarCollapsed && (
+				<button
+					type="button"
+					onClick={toggleSidebar}
+					aria-label="Показать список бесед"
+					title="Показать список бесед"
+					className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center self-start rounded-full bg-white text-zinc-700 shadow-sm transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30"
+				>
+					<ChevronRight aria-hidden="true" className="h-5 w-5" />
+				</button>
+			)}
+			<main className={`${chatPanelClass} ${showMain ? 'flex' : 'hidden md:flex'} flex-1`}>
 				{screen === 'settings' ? (
 					<SettingsPanel
 						token={token}

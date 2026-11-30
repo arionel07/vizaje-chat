@@ -9,10 +9,10 @@ import {
 	MessageSquare,
 	Moon,
 	MoreVertical,
+	PanelLeftClose,
 	Search,
 	Send,
 	Settings,
-	Sparkles,
 	Sun,
 	Trash2,
 	User,
@@ -49,7 +49,6 @@ import { isWithinSchedule } from '../notifications/schedule'
 import { ensureWebPushSubscription } from '../notifications/webpush'
 import { ProductSearch } from '../products/ProductSearch'
 import { useTheme } from '../theme/useTheme'
-import { useUiStyle } from '../theme/useUiStyle'
 
 const NOTIFICATION_TEXT_LIMIT = 200
 
@@ -199,7 +198,8 @@ export function ConversationList({
 	onLogout,
 	onOpenSettings,
 	onOpenAnalytics,
-	operators
+	operators,
+	onCollapseSidebar
 }: {
 	token: string
 	onSelect: (conversation: Conversation) => void
@@ -212,6 +212,8 @@ export function ConversationList({
 	onOpenAnalytics: () => void
 	// для ряда быстрого перехода к беседам конкретного оператора (op:<id>)
 	operators: Operator[]
+	// свернуть sidebar в компактный круглый элемент — только ПК (см. App.tsx)
+	onCollapseSidebar: () => void
 }) {
 	// звук/тема/прототип нового вида — под одной кнопкой «Ещё» в шапке (не 6
 	// отдельных иконок подряд), по образцу «⋮»-меню в ChatWindow на телефоне.
@@ -231,7 +233,6 @@ export function ConversationList({
 	useEffect(() => () => clearTimeout(closeMoreMenuTimerRef.current), [])
 	const [soundMuted, setSoundMutedState] = useState(isSoundMuted)
 	const { theme, toggle: toggleTheme } = useTheme()
-	const { style: uiStyle, toggle: toggleUiStyle } = useUiStyle()
 	const [conversations, setConversations] = useState<Conversation[]>([])
 	const [counts, setCounts] = useState<ConversationCounts | null>(null)
 	const [filter, setFilter] = useState<ConversationFilter>('all')
@@ -488,109 +489,113 @@ export function ConversationList({
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<header className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
-				<h1 className="text-xl font-semibold tracking-tight">Беседы</h1>
-				{/* звук/тема/прототип нового вида/аналитика/настройки/выход — раньше
-				    6 отдельных иконок подряд, теперь одна кнопка «Ещё», как «⋮»-меню
-				    в ChatWindow на телефоне (тот же приём: fixed-оверлей закрывает по клику вне) */}
-				<div className="relative shrink-0">
+			<header className="flex items-center justify-between gap-[7px] px-4 pb-2 pt-[22px] md:px-6">
+				{/* переключатель темы — всегда светлая «таблетка», как в макете
+				    (не инвертируется вместе с остальным UI, см. иконку внутри) */}
+				<button
+					type="button"
+					onClick={toggleTheme}
+					aria-label={theme === 'dark' ? 'Включить светлую тему' : 'Включить тёмную тему'}
+					title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+					className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#17181c] transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:h-[36px] md:w-[36px]"
+				>
+					{theme === 'dark' ? (
+						<Sun aria-hidden="true" className="h-[18px] w-[18px]" />
+					) : (
+						<Moon aria-hidden="true" className="h-[18px] w-[18px]" />
+					)}
+				</button>
+				<div className="flex shrink-0 items-center gap-[7px]">
+					{/* звук/аналитика/настройки/выход — одна кнопка «Ещё», как «⋮»-меню
+					    в ChatWindow на телефоне (тот же приём: fixed-оверлей закрывает по клику вне) */}
+					<div className="relative shrink-0">
+						<button
+							type="button"
+							onClick={() => (moreMenuOpen ? closeMoreMenu() : setMoreMenuOpen(true))}
+							aria-label="Ещё"
+							aria-expanded={moreMenuOpen && !moreMenuClosing}
+							title="Ещё"
+							className={`relative z-50 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:h-[34px] md:w-[34px] dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
+								moreMenuOpen && !moreMenuClosing
+									? 'bg-black/10 dark:bg-white/15'
+									: 'bg-black/5 dark:bg-[#262626]'
+							}`}
+						>
+							<MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
+						</button>
+						{moreMenuOpen && (
+							<>
+								<div className="fixed inset-0 z-40" onClick={closeMoreMenu} />
+								<div
+									style={{ transformOrigin: 'top right' }}
+									className={`absolute right-0 top-12 z-50 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
+										moreMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
+									}`}>
+									<button
+										type="button"
+										onClick={() => {
+											setSoundMuted(!soundMuted)
+											setSoundMutedState(!soundMuted)
+										}}
+										className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+									>
+										{soundMuted ? (
+											<VolumeX aria-hidden="true" className="h-4 w-4" />
+										) : (
+											<Volume2 aria-hidden="true" className="h-4 w-4" />
+										)}
+										Звук уведомлений: {soundMuted ? 'выключен' : 'включён'}
+									</button>
+									<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+									<button
+										type="button"
+										onClick={() => {
+											closeMoreMenu()
+											onOpenAnalytics()
+										}}
+										className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+									>
+										<BarChart3 aria-hidden="true" className="h-4 w-4" />
+										Аналитика
+									</button>
+									<button
+										type="button"
+										onClick={() => {
+											closeMoreMenu()
+											onOpenSettings()
+										}}
+										className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+									>
+										<Settings aria-hidden="true" className="h-4 w-4" />
+										Настройки
+									</button>
+									<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+									<button
+										type="button"
+										onClick={onLogout}
+										className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+									>
+										<LogOut aria-hidden="true" className="h-4 w-4" />
+										Выйти
+									</button>
+								</div>
+							</>
+						)}
+					</div>
+					{/* свернуть sidebar в компактный круглый элемент — только ПК */}
 					<button
 						type="button"
-						onClick={() => (moreMenuOpen ? closeMoreMenu() : setMoreMenuOpen(true))}
-						aria-label="Ещё"
-						aria-expanded={moreMenuOpen && !moreMenuClosing}
-						title="Ещё"
-						className={`relative z-50 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 ${
-							moreMenuOpen && !moreMenuClosing ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
-						}`}
+						onClick={onCollapseSidebar}
+						aria-label="Скрыть список бесед"
+						title="Скрыть список бесед"
+						className="hidden h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-black/5 text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30"
 					>
-						<MoreVertical aria-hidden="true" className="h-5 w-5" />
+						<PanelLeftClose aria-hidden="true" className="h-[18px] w-[18px]" />
 					</button>
-					{moreMenuOpen && (
-						<>
-							<div className="fixed inset-0 z-40" onClick={closeMoreMenu} />
-							<div
-								style={{ transformOrigin: 'top right' }}
-								className={`absolute right-0 top-12 z-50 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
-									moreMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
-								}`}>
-								<button
-									type="button"
-									onClick={() => {
-										setSoundMuted(!soundMuted)
-										setSoundMutedState(!soundMuted)
-									}}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									{soundMuted ? (
-										<VolumeX aria-hidden="true" className="h-4 w-4" />
-									) : (
-										<Volume2 aria-hidden="true" className="h-4 w-4" />
-									)}
-									Звук уведомлений: {soundMuted ? 'выключен' : 'включён'}
-								</button>
-								<button
-									type="button"
-									onClick={toggleTheme}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									{theme === 'dark' ? (
-										<Sun aria-hidden="true" className="h-4 w-4" />
-									) : (
-										<Moon aria-hidden="true" className="h-4 w-4" />
-									)}
-									{theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-								</button>
-								<button
-									type="button"
-									onClick={toggleUiStyle}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<Sparkles
-										aria-hidden="true"
-										className={`h-4 w-4 ${uiStyle === 'dusk' ? 'text-violet-500' : ''}`}
-									/>
-									Новый вид (прототип): {uiStyle === 'dusk' ? 'включён' : 'выключен'}
-								</button>
-								<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-								<button
-									type="button"
-									onClick={() => {
-										closeMoreMenu()
-										onOpenAnalytics()
-									}}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<BarChart3 aria-hidden="true" className="h-4 w-4" />
-									Аналитика
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										closeMoreMenu()
-										onOpenSettings()
-									}}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<Settings aria-hidden="true" className="h-4 w-4" />
-									Настройки
-								</button>
-								<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
-								<button
-									type="button"
-									onClick={onLogout}
-									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
-								>
-									<LogOut aria-hidden="true" className="h-4 w-4" />
-									Выйти
-								</button>
-							</div>
-						</>
-					)}
 				</div>
 			</header>
 
-			<div className="px-4 pb-3">
+			<div className="px-4 pb-3 md:px-6">
 				<div role="tablist" aria-label="Режим поиска" className="mb-2 inline-flex gap-0.5">
 					{(['conversations', 'products'] as const).map(mode => (
 						<button
@@ -601,8 +606,8 @@ export function ConversationList({
 							onClick={() => setSearchMode(mode)}
 							className={`h-7 cursor-pointer rounded-lg border-0 px-3 text-xs font-medium ${
 								searchMode === mode
-									? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-									: 'bg-transparent text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
+									? 'bg-black/80 text-white dark:bg-white dark:text-black'
+									: 'bg-transparent text-zinc-500 hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-white/10'
 							}`}
 						>
 							{mode === 'conversations' ? 'Беседы' : 'Товары'}
@@ -615,7 +620,7 @@ export function ConversationList({
 					<div className="relative">
 						<Search
 							aria-hidden="true"
-							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
 						/>
 						<input
 							type="text"
@@ -623,14 +628,14 @@ export function ConversationList({
 							onChange={e => handleSearchInput(e.target.value)}
 							placeholder="Поиск по перепискам…"
 							aria-label="Поиск по беседам"
-							className="h-10 w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-9 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/15 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
+							className="h-10 w-full rounded-full border-0 bg-black/5 pl-9 pr-9 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:ring-2 focus:ring-zinc-900/15 dark:bg-white/10 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:ring-zinc-300/20"
 						/>
 						{searchInput && (
 							<button
 								type="button"
 								onClick={clearSearch}
 								aria-label="Очистить поиск"
-								className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+								className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-zinc-400 hover:bg-black/10 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
 							>
 								<X aria-hidden="true" className="h-4 w-4" />
 							</button>
@@ -649,10 +654,10 @@ export function ConversationList({
 							type="button"
 							onClick={() => changeFilter(f.id)}
 							aria-pressed={active}
-							className={`flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
+							className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-[10px] text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
 								active
-									? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-									: 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+									? 'bg-black text-white dark:bg-white dark:text-black'
+									: 'bg-black/5 text-zinc-800 hover:bg-black/10 dark:bg-white/[0.13] dark:text-white dark:hover:bg-white/20'
 							}`}
 						>
 							{f.label}
@@ -660,10 +665,10 @@ export function ConversationList({
 								<span
 									className={
 										active
-											? 'text-white/70 dark:text-zinc-900/60'
+											? 'text-white/70 dark:text-black/60'
 											: f.id === 'unread' && n > 0
 												? 'text-red-600 dark:text-red-400'
-												: 'text-zinc-500 dark:text-zinc-400'
+												: 'text-zinc-500 dark:text-white/70'
 									}
 								>
 									{n}
@@ -688,13 +693,21 @@ export function ConversationList({
 								onClick={() => changeFilter(id)}
 								aria-pressed={active}
 								title={o.email}
-								className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
+								className={`flex h-[30px] shrink-0 cursor-pointer items-center gap-[5px] rounded-full pl-[7px] pr-[9px] text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
 									active
-										? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900'
-										: 'bg-zinc-50 text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-800/50 dark:text-zinc-400 dark:hover:bg-zinc-800'
+										? 'bg-black/[0.08] text-zinc-900 dark:bg-white/[0.14] dark:text-white'
+										: 'bg-black/5 text-zinc-600 hover:bg-black/10 dark:bg-white/[0.13] dark:text-white dark:hover:bg-white/20'
 								}`}
 							>
-								<User aria-hidden="true" className="h-3 w-3 shrink-0" />
+								<span
+									className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full text-[9px] ${
+										active
+											? 'bg-black/10 dark:bg-white/[0.17]'
+											: 'bg-black/10 dark:bg-white/[0.17]'
+									}`}
+								>
+									{label.slice(0, 1).toUpperCase()}
+								</span>
 								{label}
 							</button>
 						)
@@ -702,7 +715,7 @@ export function ConversationList({
 				</ScrollableRow>
 			)}
 
-			<div className="min-h-0 flex-1 overflow-y-auto border-t border-zinc-200 dark:border-zinc-800">
+			<div className="min-h-0 flex-1 overflow-y-auto border-t border-black/[0.08] dark:border-white/[0.16]">
 				{loadFailed && (
 					<div
 						role="alert"
@@ -732,24 +745,24 @@ export function ConversationList({
 						const unread = selected ? 0 : c.unreadCount
 						return (
 							<li key={c.id} className="group relative">
-								<button
+				<button
 									type="button"
 									onClick={() => onSelect(c)}
 									aria-current={selected ? 'true' : undefined}
-									className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
+									className={`flex w-full cursor-pointer items-center gap-[10px] rounded-[16px] px-[10px] py-[8px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
 										deleteEnabled ? 'pr-11' : ''
 									} ${
 										selected
-											? 'bg-zinc-100 dark:bg-zinc-800'
-											: 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
+											? 'bg-black/[0.06] dark:bg-[#1f1f1f]'
+											: 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
 									}`}
 								>
-									<span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">
-										<User aria-hidden="true" className="h-5 w-5" />
+									<span className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-black/[0.08] text-zinc-700 dark:bg-white/[0.14] dark:text-white">
+										<User aria-hidden="true" className="h-[18px] w-[18px]" />
 										{c.assigneeEmail && (
 											<span
 												title={`Назначена: ${c.assigneeEmail}`}
-												className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white ring-2 ring-white dark:bg-zinc-100 dark:text-zinc-900 dark:ring-zinc-900"
+												className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white ring-2 ring-[#fafafa] dark:bg-zinc-100 dark:text-zinc-900 dark:ring-[#0e0e0e]"
 											>
 												{initials(c.assigneeEmail)}
 											</span>
@@ -758,9 +771,9 @@ export function ConversationList({
 									<span className="min-w-0 flex-1">
 										<span className="flex items-baseline justify-between gap-2">
 											<span
-												className={`flex min-w-0 items-center gap-1.5 text-base ${
-													unread ? 'font-semibold' : 'font-medium'
-												}`}
+												className={`flex min-w-0 items-center gap-1.5 text-sm ${
+													unread ? 'font-medium' : 'font-normal'
+												} text-zinc-900 dark:text-white`}
 											>
 												<span className="truncate">Беседа #{c.id}</span>
 												{c.channel === 'telegram' && (
@@ -778,7 +791,7 @@ export function ConversationList({
 												{c.status === 'closed' && (
 													<Lock
 														aria-label="Закрыта"
-														className="h-3.5 w-3.5 shrink-0 text-zinc-400"
+														className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-white/50"
 													/>
 												)}
 												{c.aiHandedOff && c.status === 'open' && !c.assigneeId && (
@@ -792,19 +805,19 @@ export function ConversationList({
 												)}
 											</span>
 											{c.lastMessageAt && (
-												<span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+												<span className="shrink-0 text-[11px] text-zinc-500 dark:text-white/70">
 													{formatListTime(c.lastMessageAt)}
 												</span>
 											)}
 										</span>
 										<span className="mt-0.5 flex items-center justify-between gap-2">
 											<span
-												className={`truncate text-sm ${
+												className={`truncate text-xs ${
 													typingIds.has(c.id)
 														? 'text-emerald-600 dark:text-emerald-400'
 														: unread
-															? 'text-zinc-900 dark:text-zinc-100'
-															: 'text-zinc-500 dark:text-zinc-400'
+															? 'text-zinc-900 dark:text-white'
+															: 'text-zinc-500 dark:text-white/70'
 												}`}
 											>
 												{typingIds.has(c.id)

@@ -1,4 +1,5 @@
 import {
+	ArrowDown,
 	ArrowLeft,
 	Bot,
 	Check,
@@ -99,6 +100,22 @@ function groupReactions(reactions: MessageReaction[] | undefined, meId: number |
 const authorLabel = (sender: string) =>
 	sender === 'admin' ? 'Вы' : sender === 'bot' ? 'Бот' : 'Посетитель'
 
+// общие классы пузыря сообщения — используются и в самом списке, и в чётком
+// клоне сообщения, который рисуется поверх меню «Ответить»/«Реакция» (см. ниже)
+function bubbleClassFor(m: Message, mine: boolean, flashed: boolean) {
+	return `min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] transition-shadow [@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-touch-callout:none] ${
+		flashed ? 'ring-2 ring-zinc-900 dark:ring-white' : ''
+	} ${
+		m.failed
+			? 'rounded-br-md border border-red-500 text-red-600 dark:text-red-400'
+			: mine
+				? 'rounded-br-md bg-[#f2f2f2] text-[#111111]'
+				: m.sender === 'bot'
+					? 'rounded-bl-md bg-violet-50 text-violet-950 dark:bg-violet-500/15 dark:text-violet-100'
+					: 'rounded-bl-md bg-[#f0f0f0] text-[#1b1c20] dark:bg-[#202020] dark:text-[#f5f5f5]'
+	}`
+}
+
 // Компонент нужно монтировать с key={conversation.id}: состояние привязано к беседе
 export function ChatWindow({
 	token,
@@ -153,6 +170,16 @@ export function ChatWindow({
 	// с сообщением у самого верха/низа видимой области
 	const [reactionPickerFor, setReactionPickerFor] = useState<number | null>(null)
 	const [reactionPickerRect, setReactionPickerRect] = useState<DOMRect | null>(null)
+	// меню долгого нажатия/ПКМ на сообщении — «Ответить» и «Реакция» (см. Figma);
+	// rect/mine — чтобы отрисовать чёткий клон сообщения и меню точно на месте
+	// оригинала, поверх затемнённого и размытого фона (портал в body, см. ниже)
+	const [actionMenu, setActionMenu] = useState<{
+		message: Message
+		rect: DOMRect
+		mine: boolean
+	} | null>(null)
+	// кнопка прокрутки к последним сообщениям — видна, когда читаем не самый низ
+	const [showScrollToBottom, setShowScrollToBottom] = useState(false)
 	const [pendingAttachment, setPendingAttachment] = useState<UploadedAttachment | null>(null)
 	const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null)
 	// перетаскивание файла в окно чата — дропнуть можно куда угодно в беседе,
@@ -213,6 +240,7 @@ export function ChatWindow({
 	// последняя страница истории; заменяет показанные сообщения
 	const applyLatest = useCallback((page: Message[]) => {
 		nearBottomRef.current = true
+		setShowScrollToBottom(false)
 		setMessages(page)
 		setHasMore(page.length === MESSAGES_PAGE_SIZE)
 	}, [])
@@ -245,8 +273,18 @@ export function ChatWindow({
 	function handleScroll() {
 		const list = listRef.current
 		if (!list) return
-		nearBottomRef.current =
-			list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX
+		const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR_BOTTOM_PX
+		nearBottomRef.current = nearBottom
+		setShowScrollToBottom(!nearBottom)
+	}
+
+	function scrollToBottom() {
+		const list = listRef.current
+		if (!list) return
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		list.scrollTo({ top: list.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
+		nearBottomRef.current = true
+		setShowScrollToBottom(false)
 	}
 
 	async function loadOlder() {
@@ -377,14 +415,21 @@ export function ChatWindow({
 		}
 	}
 
-	// долгое нажатие на сообщение (сенсорный экран) — ответить
-	function pressStart(e: React.PointerEvent, m: Message) {
+	// меню «Ответить»/«Реакция» — по ПКМ (десктоп) или долгому нажатию (сенсорный
+	// экран); сообщение-клон рисуется поверх затемнённого и размытого фона
+	// ровно на месте оригинала (см. рендер меню ниже), как в макете Figma
+	function openActionMenu(m: Message, el: Element, mine: boolean) {
+		if (m.pending || m.failed || m.sender === 'system') return
+		setActionMenu({ message: m, rect: el.getBoundingClientRect(), mine })
+	}
+	function pressStart(e: React.PointerEvent, m: Message, mine: boolean) {
 		if (e.pointerType !== 'touch') return
+		const el = e.currentTarget
 		pressRef.current = {
 			x: e.clientX,
 			y: e.clientY,
 			timer: setTimeout(() => {
-				startReply(m)
+				openActionMenu(m, el, mine)
 				navigator.vibrate?.(15)
 			}, LONG_PRESS_MS)
 		}
@@ -396,6 +441,15 @@ export function ChatWindow({
 		const { x, y } = pressRef.current
 		if (Math.abs(e.clientX - x) > 8 || Math.abs(e.clientY - y) > 8) pressCancel()
 	}
+	// Escape закрывает меню действий сообщения, даже если фокус не в поле ввода
+	useEffect(() => {
+		if (!actionMenu) return
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === 'Escape') setActionMenu(null)
+		}
+		window.addEventListener('keydown', onKey)
+		return () => window.removeEventListener('keydown', onKey)
+	}, [actionMenu])
 
 	// прокрутка к исходному сообщению; если оно в ещё не загруженной истории — подгружаем
 	async function scrollToMessage(id: number) {
@@ -599,6 +653,7 @@ export function ChatWindow({
 		)
 			return
 		nearBottomRef.current = true
+		setShowScrollToBottom(false)
 		setMessages(prev => [
 			...prev,
 			{
@@ -751,133 +806,61 @@ export function ChatWindow({
 					</p>
 				</div>
 			)}
-			<header className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-2 py-3 dark:border-zinc-800 md:px-4">
-				<button
-					type="button"
-					onClick={onBack}
-					aria-label="Назад к списку бесед"
-					className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 md:hidden"
-				>
-					<ArrowLeft aria-hidden="true" className="h-5 w-5" />
-				</button>
-				<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">
-					<User aria-hidden="true" className="h-5 w-5" />
-				</span>
-				<div className="min-w-0 flex-1">
-					<h2 className="flex items-center gap-1.5 truncate text-base font-semibold leading-tight">
-						<span className="truncate">Беседа #{conversationId}</span>
-						{conversation.channel === 'telegram' && (
-							<Send
-								aria-label="Telegram"
-								className="h-3.5 w-3.5 shrink-0 text-sky-500"
+			<header className="flex items-center justify-between gap-3 px-4 py-[18px] md:px-6">
+				<div className="flex min-w-0 flex-1 items-center gap-3">
+					<button
+						type="button"
+						onClick={onBack}
+						aria-label="Назад к списку бесед"
+						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 md:hidden"
+					>
+						<ArrowLeft aria-hidden="true" className="h-5 w-5" />
+					</button>
+					<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/5 text-zinc-700 dark:bg-[#303030] dark:text-[#f5f5f5]">
+						<User aria-hidden="true" className="h-5 w-5" />
+					</span>
+					<div className="min-w-0 flex-1">
+						<h2 className="flex items-center gap-1.5 truncate text-base font-medium leading-tight text-zinc-900 dark:text-[#f5f5f5]">
+							<span className="truncate">Беседа #{conversationId}</span>
+							{conversation.channel === 'telegram' && (
+								<Send
+									aria-label="Telegram"
+									className="h-3.5 w-3.5 shrink-0 text-sky-500"
+								/>
+							)}
+							{conversation.channel === 'instagram' && (
+								<InstagramIcon
+									aria-label="Instagram"
+									className="h-3.5 w-3.5 shrink-0 text-pink-500"
+								/>
+							)}
+						</h2>
+						<p className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-[#a2a2a2]">
+							<span
+								aria-hidden="true"
+								className={`h-2 w-2 rounded-full ${
+									closed ? 'bg-zinc-400' : 'bg-emerald-500'
+								}`}
 							/>
-						)}
-						{conversation.channel === 'instagram' && (
-							<InstagramIcon
-								aria-label="Instagram"
-								className="h-3.5 w-3.5 shrink-0 text-pink-500"
-							/>
-						)}
-					</h2>
-					<p className="flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-						<span
-							aria-hidden="true"
-							className={`h-2 w-2 rounded-full ${
-								closed ? 'bg-zinc-400' : 'bg-emerald-500'
-							}`}
-						/>
-						{closed ? 'Закрыта' : 'Открыта'}
-						{conversation.channel === 'telegram' && ' · Telegram'}
-						{conversation.channel === 'instagram' && ' · Instagram'}
-					</p>
+							{closed ? 'Закрыта' : 'Открыта'}
+							{conversation.channel === 'telegram' && ' · Telegram'}
+							{conversation.channel === 'instagram' && ' · Instagram'}
+						</p>
+					</div>
 				</div>
-				{/* ПК — как и было, все действия видны сразу в хедере */}
-				<div className="hidden shrink-0 items-center gap-2 md:flex">
-					<button
-						type="button"
-						onClick={askAi}
-						disabled={capturingAi}
-						aria-label="Спросить ИИ — скопировать скриншот беседы"
-						title="Скопировать скриншот беседы в буфер обмена (вставить можно куда угодно, Ctrl+V)"
-						className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-zinc-300/30 ${
-							aiCopied
-								? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'
-								: 'bg-transparent text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
-						}`}
-					>
-						{aiCopied ? (
-							<Check aria-hidden="true" className="h-4 w-4" />
-						) : (
-							<Sparkles aria-hidden="true" className="h-4 w-4" />
-						)}
-					</button>
-					<select
-						value={conversation.assigneeId ?? ''}
-						onChange={e => handleAssign(e.target.value)}
-						disabled={assigning}
-						aria-label="Назначить оператора"
-						title="Назначить оператора"
-						className="h-10 shrink-0 cursor-pointer rounded-lg border border-zinc-300 bg-transparent px-2 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						<option value="">Не назначено</option>
-						{operators.map(o => (
-							<option key={o.id} value={o.id}>
-								{o.email}
-							</option>
-						))}
-					</select>
-					{/* разделитель вместо рамки на каждой кнопке — иначе рамки подряд
-					    (ИИ/выбор/экспорт/удалить/закрыть) превращают хедер в стену коробок */}
-					<div aria-hidden="true" className="h-6 w-px shrink-0 bg-zinc-200 dark:bg-zinc-800" />
-					<button
-						type="button"
-						onClick={handleExport}
-						disabled={exporting}
-						aria-label="Скачать историю переписки"
-						title="Скачать историю переписки"
-						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						<Download aria-hidden="true" className="h-4 w-4" />
-					</button>
-					{deleteEnabled && (
-						<button
-							type="button"
-							onClick={handleDelete}
-							disabled={deleting}
-							aria-label="Удалить беседу"
-							title="Удалить беседу"
-							className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-red-500/10 dark:hover:text-red-400"
-						>
-							<Trash2 aria-hidden="true" className="h-4 w-4" />
-						</button>
-					)}
-					<button
-						type="button"
-						onClick={toggleStatus}
-						disabled={toggling}
-						className="flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-transparent px-3 text-sm font-medium text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						{closed ? (
-							<RotateCcw aria-hidden="true" className="h-4 w-4" />
-						) : (
-							<Check aria-hidden="true" className="h-4 w-4" />
-						)}
-						{closed ? 'Открыть' : 'Закрыть'}
-					</button>
-				</div>
-				{/* телефон — те же действия за одной кнопкой «⋮», как в Telegram:
-				    в хедере остаётся только имя/статус беседы, без тесноты */}
-				<div className="relative shrink-0 md:hidden">
+				{/* все доп. действия — в одном меню «⋮», без рамки-разделителя под хедером
+				    (см. Figma: «Conversation actions menu») */}
+				<div className="relative shrink-0">
 					<button
 						type="button"
 						onClick={() => setHeaderMenuOpen(v => !v)}
 						aria-label="Действия с беседой"
 						aria-expanded={headerMenuOpen}
-						className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 ${
-							headerMenuOpen ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
+						className={`flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
+							headerMenuOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
-						<MoreVertical aria-hidden="true" className="h-5 w-5" />
+						<MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
 					</button>
 					{headerMenuOpen && (
 						<>
@@ -885,8 +868,25 @@ export function ChatWindow({
 								className="fixed inset-0 z-40"
 								onClick={() => setHeaderMenuOpen(false)}
 							/>
-							<div className="absolute right-0 top-12 z-50 w-56 rounded-lg border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
-								<label className="block px-1 pb-1 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+							<div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+								<button
+									type="button"
+									onClick={() => {
+										askAi()
+										setHeaderMenuOpen(false)
+									}}
+									disabled={capturingAi}
+									title="Скопировать скриншот беседы в буфер обмена (вставить можно куда угодно, Ctrl+V)"
+									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									{aiCopied ? (
+										<Check aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+									) : (
+										<Sparkles aria-hidden="true" className="h-4 w-4" />
+									)}
+									{aiCopied ? 'Скриншот скопирован' : 'Спросить ИИ'}
+								</button>
+								<label className="block px-1 pb-1 pt-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
 									Назначить оператора
 								</label>
 								<select
@@ -983,91 +983,53 @@ export function ChatWindow({
 							)
 						}
 						const mine = m.sender === 'admin'
+						const bubbleClass = bubbleClassFor(m, mine, flashId === m.id)
 						return (
 							<div
 								key={m.id}
 								data-mid={m.id}
-								className={`group flex flex-col ${mine ? 'items-end' : 'items-start'}`}
+								className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}
 							>
 								<div
-									className={`flex max-w-[85%] items-center gap-1 md:max-w-[70%] ${
-										mine ? 'flex-row-reverse' : ''
-									}`}
+									onContextMenu={e => {
+										if (m.pending || m.failed) return
+										e.preventDefault()
+										openActionMenu(m, e.currentTarget, mine)
+									}}
+									onPointerDown={e => pressStart(e, m, mine)}
+									onPointerMove={pressMove}
+									onPointerUp={pressCancel}
+									onPointerCancel={pressCancel}
+									onPointerLeave={pressCancel}
+									className={`max-w-[85%] cursor-pointer md:max-w-[70%] ${bubbleClass}`}
 								>
-									<div
-										onPointerDown={e => pressStart(e, m)}
-										onPointerMove={pressMove}
-										onPointerUp={pressCancel}
-										onPointerCancel={pressCancel}
-										onPointerLeave={pressCancel}
-										className={`min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-base transition-shadow [@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-touch-callout:none] ${
-											flashId === m.id ? 'ring-2 ring-zinc-900 dark:ring-white' : ''
-										} ${
-											m.failed
-												? 'rounded-br-md border border-red-500 text-red-600 dark:text-red-400'
-												: mine
-													? 'rounded-br-md bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-													: m.sender === 'bot'
-														? 'rounded-bl-md bg-violet-50 text-violet-950 dark:bg-violet-500/15 dark:text-violet-100'
-														: 'rounded-bl-md bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100'
-										}`}
-									>
-										{m.replyTo && (
-											<button
-												type="button"
-												onClick={() => scrollToMessage(m.replyTo!.id)}
-												onPointerDown={e => e.stopPropagation()}
-												aria-label="Перейти к исходному сообщению"
-												className="mb-1.5 block w-full cursor-pointer rounded-md border-0 border-l-[3px] border-solid border-current bg-black/10 px-2 py-1 text-left text-[13px] leading-snug text-inherit dark:bg-white/10"
-											>
-												<span className="block font-semibold opacity-85">
-													{authorLabel(m.replyTo.sender)}
-												</span>
-												<span className="line-clamp-2 block break-words opacity-85">
-													{m.replyTo.text}
-												</span>
-											</button>
-										)}
-										{m.attachmentUrl && (
-											<img
-												src={`${API_URL}${m.attachmentUrl}`}
-												alt={m.attachmentName ?? ''}
-												loading="lazy"
-												onClick={() => setLightboxUrl(`${API_URL}${m.attachmentUrl}`)}
-												className={`block max-h-56 max-w-56 cursor-zoom-in rounded-xl object-cover ${m.text ? 'mb-1.5' : ''}`}
-											/>
-										)}
-										{m.text}
-									</div>
-									{!m.pending && !m.failed && (
+									{m.replyTo && (
 										<button
 											type="button"
-											onClick={() => startReply(m)}
-											aria-label="Ответить на сообщение"
-											title="Ответить"
-											className="hidden h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-zinc-500 opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 group-hover:opacity-100 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30 [@media(hover:hover)]:flex"
+											onClick={() => scrollToMessage(m.replyTo!.id)}
+											onPointerDown={e => e.stopPropagation()}
+											onContextMenu={e => e.stopPropagation()}
+											aria-label="Перейти к исходному сообщению"
+											className="mb-1.5 block w-full cursor-pointer rounded-md border-0 border-l-[3px] border-solid border-current bg-black/10 px-2 py-1 text-left text-[13px] leading-snug text-inherit dark:bg-white/10"
 										>
-											<Reply aria-hidden="true" className="h-4 w-4" />
+											<span className="block font-semibold opacity-85">
+												{authorLabel(m.replyTo.sender)}
+											</span>
+											<span className="line-clamp-2 block break-words opacity-85">
+												{m.replyTo.text}
+											</span>
 										</button>
 									)}
-									{!m.pending && !m.failed && meId != null && (
-										<button
-											type="button"
-											onClick={e => {
-												if (reactionPickerFor === m.id) {
-													setReactionPickerFor(null)
-													return
-												}
-												setReactionPickerRect(e.currentTarget.getBoundingClientRect())
-												setReactionPickerFor(m.id)
-											}}
-											aria-label="Поставить реакцию"
-											title="Реакция"
-											className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-zinc-500 opacity-70 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30"
-										>
-											<Smile aria-hidden="true" className="h-4 w-4" />
-										</button>
+									{m.attachmentUrl && (
+										<img
+											src={`${API_URL}${m.attachmentUrl}`}
+											alt={m.attachmentName ?? ''}
+											loading="lazy"
+											onClick={() => setLightboxUrl(`${API_URL}${m.attachmentUrl}`)}
+											className={`block max-h-56 max-w-56 cursor-zoom-in rounded-xl object-cover ${m.text ? 'mb-1.5' : ''}`}
+										/>
 									)}
+									{m.text}
 								</div>
 								{groupReactions(m.reactions, meId).length > 0 && (
 									<div
@@ -1123,6 +1085,17 @@ export function ChatWindow({
 					)}
 				</div>
 			</div>
+			{showScrollToBottom && (
+				<button
+					type="button"
+					onClick={scrollToBottom}
+					aria-label="К последним сообщениям"
+					title="К последним сообщениям"
+					className="absolute bottom-4 right-4 z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-700 shadow-md transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:right-6 dark:bg-[#262626] dark:text-[#f5f5f5] dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30"
+				>
+					<ArrowDown aria-hidden="true" className="h-5 w-5" />
+				</button>
+			)}
 
 			{closed && (
 				<div className="flex items-center justify-center gap-1.5 border-t border-zinc-200 px-3 py-2 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
@@ -1145,24 +1118,28 @@ export function ChatWindow({
 			)}
 
 			{replyTarget && (
-				<div className="flex items-center gap-2 border-t border-zinc-200 bg-zinc-50 py-2 pl-4 pr-2 dark:border-zinc-800 dark:bg-zinc-800/50">
-					<div className="min-w-0 flex-1 border-l-[3px] border-zinc-900 pl-2 dark:border-zinc-100">
-						<div className="text-xs font-semibold">{authorLabel(replyTarget.sender)}</div>
-						<div className="truncate text-[13px] text-zinc-500 dark:text-zinc-400">
-							{replyTarget.text}
+				<div className="px-4 pb-2 md:px-6">
+					<div className="flex items-center gap-2 rounded-[18px] border border-[rgba(255,255,255,0.46)] bg-[rgba(255,255,255,0.38)] py-2.5 pl-[21px] pr-2 backdrop-blur-[11px] dark:border-[rgba(255,255,255,0.16)] dark:bg-[rgba(23,26,34,0.36)]">
+						<div className="min-w-0 flex-1">
+							<div className="text-xs font-medium text-[#777980] dark:text-[#b0b3bb]">
+								Ответ на сообщение
+							</div>
+							<div className="truncate text-sm text-[#24252a] dark:text-[#f5f6f8] md:truncate md:[-webkit-line-clamp:unset] [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden md:block">
+								{replyTarget.text}
+							</div>
 						</div>
+						<button
+							type="button"
+							onClick={() => {
+								setReplyTarget(null)
+								inputRef.current?.focus()
+							}}
+							aria-label="Отменить ответ"
+							className="flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-[rgba(255,255,255,0.42)] text-[#24252a] hover:bg-[rgba(255,255,255,0.6)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:bg-[rgba(255,255,255,0.09)] dark:text-[#f5f6f8] dark:hover:bg-[rgba(255,255,255,0.16)] dark:focus-visible:ring-zinc-300/30"
+						>
+							<X aria-hidden="true" className="h-4 w-4" />
+						</button>
 					</div>
-					<button
-						type="button"
-						onClick={() => {
-							setReplyTarget(null)
-							inputRef.current?.focus()
-						}}
-						aria-label="Отменить ответ"
-						className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-zinc-500 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						<X aria-hidden="true" className="h-4 w-4" />
-					</button>
 				</div>
 			)}
 
@@ -1204,7 +1181,7 @@ export function ChatWindow({
 					e.preventDefault()
 					sendMessage()
 				}}
-				className="flex items-end gap-2 border-t border-zinc-200 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-zinc-800"
+				className="flex items-end gap-[10px] px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6"
 			>
 				<input
 					ref={fileInputRef}
@@ -1214,7 +1191,7 @@ export function ChatWindow({
 					onChange={e => handleFileSelect(e.target.files?.[0])}
 				/>
 				{/* ПК — как и было, три отдельные кнопки в ряд */}
-				<div className="hidden shrink-0 items-center gap-1 md:flex">
+				<div className="hidden shrink-0 items-center gap-[10px] md:flex">
 					<button
 						type="button"
 						onClick={() => {
@@ -1224,8 +1201,8 @@ export function ChatWindow({
 						aria-label="Эмодзи"
 						aria-expanded={emojiOpen}
 						aria-controls="emoji-panel"
-						className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30 ${
-							emojiOpen ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
+						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
+							emojiOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
 						<Smile aria-hidden="true" className="h-5 w-5" />
@@ -1235,7 +1212,7 @@ export function ChatWindow({
 						onClick={() => fileInputRef.current?.click()}
 						aria-label="Прикрепить изображение"
 						title="Прикрепить изображение"
-						className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 bg-transparent text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30"
+						className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 bg-black/5 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:bg-[#202020] dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30"
 					>
 						<Paperclip aria-hidden="true" className="h-5 w-5" />
 					</button>
@@ -1249,8 +1226,8 @@ export function ChatWindow({
 						aria-expanded={cannedOpen}
 						aria-controls="canned-panel"
 						title="Шаблоны ответов"
-						className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30 ${
-							cannedOpen ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
+						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
+							cannedOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
 						<MessageSquareText aria-hidden="true" className="h-5 w-5" />
@@ -1263,10 +1240,10 @@ export function ChatWindow({
 						onClick={() => setComposerMenuOpen(o => !o)}
 						aria-label="Ещё"
 						aria-expanded={composerMenuOpen}
-						className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 dark:focus-visible:ring-zinc-300/30 ${
+						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
 							composerMenuOpen || emojiOpen || cannedOpen
-								? 'bg-zinc-100 dark:bg-zinc-800'
-								: 'bg-transparent'
+								? 'bg-black/10 dark:bg-white/15'
+								: 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
 						<MoreVertical aria-hidden="true" className="h-5 w-5" />
@@ -1356,7 +1333,7 @@ export function ChatWindow({
 					}}
 					placeholder={dictation.listening ? 'Говорите…' : 'Ответ…'}
 					aria-label="Сообщение"
-					className="box-border max-h-[120px] min-h-[44px] min-w-0 flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-base leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/15 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500 dark:focus:border-zinc-300 dark:focus:ring-zinc-300/20"
+					className="box-border max-h-[120px] min-h-[46px] min-w-0 flex-1 resize-none overflow-y-auto rounded-[12px] border border-black/10 bg-white/70 px-4 py-2.5 text-[15px] leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-black/20 focus:ring-2 focus:ring-zinc-900/10 dark:border-[#2a2a2a] dark:bg-[#191919] dark:text-[#f5f5f5] dark:placeholder:text-[#a2a2a2] dark:focus:border-[#3a3a3a] dark:focus:ring-zinc-300/10"
 				/>
 				{dictation.supported && (
 					<button
@@ -1365,10 +1342,10 @@ export function ChatWindow({
 						aria-label={dictation.listening ? 'Остановить диктовку' : 'Надиктовать сообщение'}
 						aria-pressed={dictation.listening}
 						title="Голосовой ввод: речь распознаёт ваш браузер"
-						className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
+						className={`flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
 							dictation.listening
 								? 'bg-red-500 text-white motion-safe:animate-pulse'
-								: 'bg-transparent text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+								: 'bg-black/5 text-zinc-600 hover:bg-black/10 dark:bg-[#202020] dark:text-[#f5f5f5] dark:hover:bg-white/15'
 						}`}
 					>
 						{dictation.listening ? (
@@ -1382,9 +1359,9 @@ export function ChatWindow({
 					type="submit"
 					disabled={(!input.trim() && !pendingAttachment) || uploadingAttachment}
 					aria-label="Отправить"
-					className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border-0 bg-zinc-950 text-white transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-zinc-950 dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900"
+					className="flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border-0 bg-white text-[#17181c] shadow-sm transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#f5f5f5] dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900"
 				>
-					<Send aria-hidden="true" className="h-5 w-5" />
+					<Send aria-hidden="true" className="h-4 w-4" />
 				</button>
 			</form>
 			{emojiOpen && <EmojiPicker onPick={insertEmoji} />}
@@ -1423,6 +1400,85 @@ export function ChatWindow({
 									{emoji}
 								</button>
 							))}
+						</div>
+					</>,
+					document.body
+				)}
+			{actionMenu &&
+				createPortal(
+					<>
+						{/* затемняет и размывает весь экран; само сообщение и меню рисуются
+						    отдельными элементами поверх, поэтому остаются чёткими (см. Figma:
+						    «Message actions» — оверлей на весь кадр, сообщение и меню — сверху) */}
+						<div
+							className="fixed inset-0 z-40 bg-[rgba(238,241,245,0.25)] backdrop-blur-[9px] dark:bg-[rgba(10,14,24,0.45)]"
+							onClick={() => setActionMenu(null)}
+						/>
+						<div
+							style={{
+								top: actionMenu.rect.top,
+								left: actionMenu.rect.left,
+								width: actionMenu.rect.width
+							}}
+							className={`fixed z-50 ${bubbleClassFor(actionMenu.message, actionMenu.mine, false)}`}
+						>
+							{actionMenu.message.replyTo && (
+								<div className="mb-1.5 block w-full rounded-md border-l-[3px] border-solid border-current bg-black/10 px-2 py-1 text-left text-[13px] leading-snug text-inherit dark:bg-white/10">
+									<span className="block font-semibold opacity-85">
+										{authorLabel(actionMenu.message.replyTo.sender)}
+									</span>
+									<span className="line-clamp-2 block break-words opacity-85">
+										{actionMenu.message.replyTo.text}
+									</span>
+								</div>
+							)}
+							{actionMenu.message.attachmentUrl && (
+								<img
+									src={`${API_URL}${actionMenu.message.attachmentUrl}`}
+									alt={actionMenu.message.attachmentName ?? ''}
+									className={`block max-h-56 max-w-56 rounded-xl object-cover ${actionMenu.message.text ? 'mb-1.5' : ''}`}
+								/>
+							)}
+							{actionMenu.message.text}
+						</div>
+						<div
+							style={{
+								top: Math.min(actionMenu.rect.bottom + 8, window.innerHeight - 116),
+								left: Math.min(
+									Math.max(12, actionMenu.rect.left),
+									window.innerWidth - 246 - 12
+								)
+							}}
+							className="fixed z-50 w-[246px] rounded-[26px] border border-[rgba(255,255,255,0.72)] bg-[rgba(255,255,255,0.85)] p-2 backdrop-blur-[11px] dark:border-white/10 dark:bg-[rgba(32,32,32,0.9)]"
+						>
+							<button
+								type="button"
+								onClick={() => {
+									startReply(actionMenu.message)
+									setActionMenu(null)
+								}}
+								className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 text-left text-base text-[#17181c] hover:bg-black/5 dark:text-[#f5f5f5] dark:hover:bg-white/10"
+							>
+								Ответить
+								<Reply aria-hidden="true" className="h-[18px] w-[18px]" />
+							</button>
+							<div className="my-1 h-px bg-[rgba(23,24,28,0.08)] dark:bg-white/10" />
+							<button
+								type="button"
+								onClick={() => {
+									if (meId == null) {
+										setActionMenu(null)
+										return
+									}
+									setReactionPickerRect(actionMenu.rect)
+									setReactionPickerFor(actionMenu.message.id)
+									setActionMenu(null)
+								}}
+								className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 text-left text-base text-[#17181c] hover:bg-black/5 dark:text-[#f5f5f5] dark:hover:bg-white/10"
+							>
+								Реакция
+								<Smile aria-hidden="true" className="h-[18px] w-[18px]" />
+							</button>
 						</div>
 					</>,
 					document.body
