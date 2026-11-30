@@ -164,9 +164,21 @@ export function ChatWindow({
 	const [replyTarget, setReplyTarget] = useState<ReplyTo | null>(null)
 	const [emojiOpen, setEmojiOpen] = useState(false)
 	const [cannedOpen, setCannedOpen] = useState(false)
-	// на телефоне вторичные действия хедера (назначить/скачать/удалить/закрыть)
-	// спрятаны за одной кнопкой «⋮», как в Telegram — на десктопе не используется
+	// доп. действия хедера — за одной кнопкой «⋮» (на телефоне и на ПК).
+	// headerMenuClosing — тот же приём «liquid glass», что и в меню «Ещё»
+	// ConversationList: меню остаётся в DOM ещё ANIMATION_MS после закрытия,
+	// чтобы доиграть анимацию морфа обратно в кнопку (см. animate-menu-liquid-out)
 	const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
+	const [headerMenuClosing, setHeaderMenuClosing] = useState(false)
+	const closeHeaderMenuTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+	const closeHeaderMenu = useCallback(() => {
+		setHeaderMenuClosing(true)
+		closeHeaderMenuTimerRef.current = setTimeout(() => {
+			setHeaderMenuOpen(false)
+			setHeaderMenuClosing(false)
+		}, 180)
+	}, [])
+	useEffect(() => () => clearTimeout(closeHeaderMenuTimerRef.current), [])
 	// id сообщения, у которого сейчас открыт пикер реакций (❤️ 👍 🔥 🙏), и
 	// координаты кнопки-триггера — пикер рендерится порталом в body (см. ниже),
 	// иначе его обрезает overflow-y-auto списка сообщений, если открыть рядом
@@ -861,11 +873,11 @@ export function ChatWindow({
 				<div className="relative shrink-0">
 					<button
 						type="button"
-						onClick={() => setHeaderMenuOpen(v => !v)}
+						onClick={() => (headerMenuOpen ? closeHeaderMenu() : setHeaderMenuOpen(true))}
 						aria-label="Действия с беседой"
-						aria-expanded={headerMenuOpen}
-						className={`flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
-							headerMenuOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
+						aria-expanded={headerMenuOpen && !headerMenuClosing}
+						className={`relative z-50 flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
+							headerMenuOpen && !headerMenuClosing ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
 						<MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
@@ -874,14 +886,19 @@ export function ChatWindow({
 						<>
 							<div
 								className="fixed inset-0 z-40"
-								onClick={() => setHeaderMenuOpen(false)}
+								onClick={() => closeHeaderMenu()}
 							/>
-							<div className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+							<div
+								style={{ transformOrigin: 'top right' }}
+								className={`absolute right-0 top-12 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
+									headerMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
+								}`}
+							>
 								<button
 									type="button"
 									onClick={() => {
 										askAi()
-										setHeaderMenuOpen(false)
+										closeHeaderMenu()
 									}}
 									disabled={capturingAi}
 									title="Скопировать скриншот беседы в буфер обмена (вставить можно куда угодно, Ctrl+V)"
@@ -901,7 +918,7 @@ export function ChatWindow({
 									value={conversation.assigneeId ?? ''}
 									onChange={e => {
 										handleAssign(e.target.value)
-										setHeaderMenuOpen(false)
+										closeHeaderMenu()
 									}}
 									disabled={assigning}
 									className="mb-1 h-10 w-full cursor-pointer rounded-lg border border-zinc-300 bg-transparent px-2 text-sm font-medium text-zinc-700 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
@@ -917,7 +934,7 @@ export function ChatWindow({
 									type="button"
 									onClick={() => {
 										handleExport()
-										setHeaderMenuOpen(false)
+										closeHeaderMenu()
 									}}
 									disabled={exporting}
 									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -929,7 +946,7 @@ export function ChatWindow({
 									type="button"
 									onClick={() => {
 										setCannedOpen(o => !o)
-										setHeaderMenuOpen(false)
+										closeHeaderMenu()
 									}}
 									aria-expanded={cannedOpen}
 									aria-controls="canned-panel"
@@ -942,7 +959,7 @@ export function ChatWindow({
 									type="button"
 									onClick={() => {
 										toggleStatus()
-										setHeaderMenuOpen(false)
+										closeHeaderMenu()
 									}}
 									disabled={toggling}
 									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -959,7 +976,7 @@ export function ChatWindow({
 										type="button"
 										onClick={() => {
 											handleDelete()
-											setHeaderMenuOpen(false)
+											closeHeaderMenu()
 										}}
 										disabled={deleting}
 										className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60 dark:text-red-400 dark:hover:bg-red-500/10"

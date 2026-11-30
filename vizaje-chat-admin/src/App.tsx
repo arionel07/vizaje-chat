@@ -1,5 +1,5 @@
 import { ChevronRight, MessageSquareText } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { LoginForm } from './auth/LoginForm'
 import { ChatWindow } from './chat/ChatWindow'
 import { ConversationList } from './conversations/ConversationList'
@@ -46,7 +46,16 @@ function App() {
 			return false
 		}
 	})
+	// sidebarTransitioning — тот же приём «liquid glass», что и у меню «Ещё»:
+	// на время анимации (см. animate-menu-liquid-in/out) рендерим одновременно
+	// и панель, и круглую кнопку, чтобы одна доигрывала переход «в», другая — «из»
+	const [sidebarTransitioning, setSidebarTransitioning] = useState(false)
+	const sidebarTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+	useEffect(() => () => clearTimeout(sidebarTransitionTimerRef.current), [])
 	function toggleSidebar() {
+		setSidebarTransitioning(true)
+		clearTimeout(sidebarTransitionTimerRef.current)
+		sidebarTransitionTimerRef.current = setTimeout(() => setSidebarTransitioning(false), 180)
 		setSidebarCollapsed(prev => {
 			const next = !prev
 			try {
@@ -102,44 +111,61 @@ function App() {
 	// круглый элемент (кнопка «развернуть»), как в макете
 	return (
 		<div className="flex h-dvh md:gap-4 md:p-6">
-			{!sidebarCollapsed && (
-				<aside
-					className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} w-full md:flex md:w-[360px] md:shrink-0`}
-				>
-					<ConversationList
-						token={token}
-						onSelect={c => {
-							setScreen('chat')
-							setSelected(c)
-						}}
-						onSync={syncSelected}
-						selectedId={selected?.id ?? null}
-						refreshKey={refreshKey}
-						onLogout={logout}
-						onOpenSettings={() => {
-							setSelected(null)
-							setScreen('settings')
-						}}
-						onOpenAnalytics={() => {
-							setSelected(null)
-							setScreen('analytics')
-						}}
-						operators={operators}
-						onCollapseSidebar={toggleSidebar}
-					/>
-				</aside>
-			)}
-			{sidebarCollapsed && (
-				<button
-					type="button"
-					onClick={toggleSidebar}
-					aria-label="Показать список бесед"
-					title="Показать список бесед"
-					className="hidden h-11 w-11 shrink-0 cursor-pointer items-center justify-center self-start rounded-full bg-white text-zinc-700 shadow-sm transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30"
-				>
-					<ChevronRight aria-hidden="true" className="h-5 w-5" />
-				</button>
-			)}
+			{/* relative-обёртка держит панель и кнопку в одной точке привязки (top left):
+			    во время перехода круглая кнопка позиционируется absolute поверх места
+			    панели, а не следующим flex-соседом — иначе в момент размонтирования
+			    панели кнопка «прыгала» бы с её правого края на левый */}
+			<div className="relative shrink-0 md:self-start">
+				{(!sidebarCollapsed || sidebarTransitioning) && (
+					<aside
+						style={{ transformOrigin: 'top left' }}
+						className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} w-full md:flex md:w-[360px] ${
+							sidebarTransitioning
+								? sidebarCollapsed
+									? 'md:animate-menu-liquid-out'
+									: 'md:animate-menu-liquid-in'
+								: ''
+						}`}
+					>
+						<ConversationList
+							token={token}
+							onSelect={c => {
+								setScreen('chat')
+								setSelected(c)
+							}}
+							onSync={syncSelected}
+							selectedId={selected?.id ?? null}
+							refreshKey={refreshKey}
+							onLogout={logout}
+							onOpenSettings={() => {
+								setSelected(null)
+								setScreen('settings')
+							}}
+							onOpenAnalytics={() => {
+								setSelected(null)
+								setScreen('analytics')
+							}}
+							operators={operators}
+							onCollapseSidebar={toggleSidebar}
+						/>
+					</aside>
+				)}
+				{(sidebarCollapsed || sidebarTransitioning) && (
+					<button
+						type="button"
+						onClick={toggleSidebar}
+						aria-label="Показать список бесед"
+						title="Показать список бесед"
+						className={`hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-700 shadow-sm transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30 ${
+							sidebarTransitioning
+								? `md:absolute md:left-0 md:top-0 ${sidebarCollapsed ? 'md:animate-menu-liquid-in' : 'md:animate-menu-liquid-out'}`
+								: ''
+						}`}
+					>
+						<ChevronRight aria-hidden="true" className="h-5 w-5" />
+					</button>
+				)}
+			</div>
 			<main className={`${chatPanelClass} ${showMain ? 'flex' : 'hidden md:flex'} flex-1`}>
 				{screen === 'settings' ? (
 					<SettingsPanel

@@ -616,7 +616,10 @@ export function ConversationList({
 				{searchMode === 'products' ? (
 					<ProductSearch token={token} />
 				) : (
-					<div className="relative">
+					// лёгкий «пружинный» отклик на фокус — в том же пластичном духе, что
+					// и liquid-glass морф меню «Ещё»/сворачивания sidebar, но мягче:
+					// тут не форма, а просто масштаб, иначе поле ввода будет дёргаться
+					<div className="relative origin-center transition-transform duration-200 ease-out focus-within:scale-[1.015]">
 						<Search
 							aria-hidden="true"
 							className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
