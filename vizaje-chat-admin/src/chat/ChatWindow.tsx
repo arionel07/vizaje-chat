@@ -179,12 +179,21 @@ export function ChatWindow({
 	const [reactionPickerRect, setReactionPickerRect] = useState<DOMRect | null>(null)
 	// меню долгого нажатия/ПКМ на сообщении — «Ответить» и «Реакция» (см. Figma);
 	// rect/mine — чтобы отрисовать чёткий клон сообщения и меню точно на месте
-	// оригинала, поверх затемнённого и размытого фона (портал в body, см. ниже)
-	const [actionMenu, setActionMenu] = useState<{
+	// оригинала, поверх затемнённого и размытого фона (портал в body, см. ниже).
+	// Данные (actionMenuData) и желаемое состояние (actionMenuOpen) — раздельно:
+	// liquid-glass морф (useLiquidMenu, см. theme/liquidMenu.ts) вытягивает меню
+	// прямо из чёткого клона сообщения и на закрытии втягивает его обратно,
+	// а данные нужно сохранить, пока не доиграет анимация закрытия
+	const [actionMenuData, setActionMenuData] = useState<{
 		message: Message
 		rect: DOMRect
 		mine: boolean
 	} | null>(null)
+	const [actionMenuOpen, setActionMenuOpen] = useState(false)
+	const actionMenuLiquid = useLiquidMenu(actionMenuOpen)
+	useEffect(() => {
+		if (!actionMenuLiquid.mounted) setActionMenuData(null)
+	}, [actionMenuLiquid.mounted])
 	// кнопка прокрутки к последним сообщениям — видна, когда читаем не самый низ
 	const [showScrollToBottom, setShowScrollToBottom] = useState(false)
 	const [pendingAttachment, setPendingAttachment] = useState<UploadedAttachment | null>(null)
@@ -427,7 +436,8 @@ export function ChatWindow({
 	// ровно на месте оригинала (см. рендер меню ниже), как в макете Figma
 	function openActionMenu(m: Message, el: Element, mine: boolean) {
 		if (m.pending || m.failed || m.sender === 'system') return
-		setActionMenu({ message: m, rect: el.getBoundingClientRect(), mine })
+		setActionMenuData({ message: m, rect: el.getBoundingClientRect(), mine })
+		setActionMenuOpen(true)
 	}
 	function pressStart(e: React.PointerEvent, m: Message, mine: boolean) {
 		if (e.pointerType !== 'touch') return
@@ -450,13 +460,13 @@ export function ChatWindow({
 	}
 	// Escape закрывает меню действий сообщения, даже если фокус не в поле ввода
 	useEffect(() => {
-		if (!actionMenu) return
+		if (!actionMenuOpen) return
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === 'Escape') setActionMenu(null)
+			if (e.key === 'Escape') setActionMenuOpen(false)
 		}
 		window.addEventListener('keydown', onKey)
 		return () => window.removeEventListener('keydown', onKey)
-	}, [actionMenu])
+	}, [actionMenuOpen])
 
 	// прокрутка к исходному сообщению; если оно в ещё не загруженной истории — подгружаем
 	async function scrollToMessage(id: number) {
@@ -1357,58 +1367,64 @@ export function ChatWindow({
 					</>,
 					document.body
 				)}
-			{actionMenu &&
+			{actionMenuLiquid.mounted &&
+				actionMenuData &&
 				createPortal(
-					<>
+					<div ref={actionMenuLiquid.rootRef} className="fixed inset-0 z-40">
 						{/* затемняет и размывает весь экран; само сообщение и меню рисуются
 						    отдельными элементами поверх, поэтому остаются чёткими (см. Figma:
 						    «Message actions» — оверлей на весь кадр, сообщение и меню — сверху) */}
 						<div
-							className="fixed inset-0 z-40 bg-[rgba(238,241,245,0.25)] backdrop-blur-[9px] dark:bg-[rgba(10,14,24,0.45)]"
-							onClick={() => setActionMenu(null)}
+							className="absolute inset-0 bg-[rgba(238,241,245,0.25)] backdrop-blur-[9px] dark:bg-[rgba(10,14,24,0.45)]"
+							onClick={() => setActionMenuOpen(false)}
 						/>
+						{/* чёткий клон сообщения — неподвижная «точка привязки» морфа: меню
+						    буквально вытягивается из него (см. theme/liquidMenu.ts) и на
+						    закрытии втягивается обратно, сам клон при этом не двигается */}
 						<div
+							ref={actionMenuLiquid.triggerRef}
 							style={{
-								top: actionMenu.rect.top,
-								left: actionMenu.rect.left,
-								width: actionMenu.rect.width
+								top: actionMenuData.rect.top,
+								left: actionMenuData.rect.left,
+								width: actionMenuData.rect.width
 							}}
-							className={`fixed z-50 ${bubbleClassFor(actionMenu.message, actionMenu.mine, false)}`}
+							className={`absolute z-50 ${bubbleClassFor(actionMenuData.message, actionMenuData.mine, false)}`}
 						>
-							{actionMenu.message.replyTo && (
+							{actionMenuData.message.replyTo && (
 								<div className="mb-1.5 block w-full rounded-md border-l-[3px] border-solid border-current bg-black/10 px-2 py-1 text-left text-[13px] leading-snug text-inherit dark:bg-white/10">
 									<span className="block font-semibold opacity-85">
-										{authorLabel(actionMenu.message.replyTo.sender)}
+										{authorLabel(actionMenuData.message.replyTo.sender)}
 									</span>
 									<span className="line-clamp-2 block break-words opacity-85">
-										{actionMenu.message.replyTo.text}
+										{actionMenuData.message.replyTo.text}
 									</span>
 								</div>
 							)}
-							{actionMenu.message.attachmentUrl && (
+							{actionMenuData.message.attachmentUrl && (
 								<img
-									src={`${API_URL}${actionMenu.message.attachmentUrl}`}
-									alt={actionMenu.message.attachmentName ?? ''}
-									className={`block max-h-56 max-w-56 rounded-xl object-cover ${actionMenu.message.text ? 'mb-1.5' : ''}`}
+									src={`${API_URL}${actionMenuData.message.attachmentUrl}`}
+									alt={actionMenuData.message.attachmentName ?? ''}
+									className={`block max-h-56 max-w-56 rounded-xl object-cover ${actionMenuData.message.text ? 'mb-1.5' : ''}`}
 								/>
 							)}
-							{actionMenu.message.text}
+							{actionMenuData.message.text}
 						</div>
 						<div
+							ref={actionMenuLiquid.panelRef}
 							style={{
-								top: Math.min(actionMenu.rect.bottom + 8, window.innerHeight - 116),
+								top: Math.min(actionMenuData.rect.bottom + 8, window.innerHeight - 116),
 								left: Math.min(
-									Math.max(12, actionMenu.rect.left),
+									Math.max(12, actionMenuData.rect.left),
 									window.innerWidth - 246 - 12
 								)
 							}}
-							className="fixed z-50 w-[246px] rounded-[26px] border border-[rgba(255,255,255,0.72)] bg-[rgba(255,255,255,0.85)] p-2 backdrop-blur-[11px] dark:border-white/10 dark:bg-[rgba(32,32,32,0.9)]"
+							className="absolute z-50 w-[246px] rounded-[26px] border border-[rgba(255,255,255,0.72)] bg-[rgba(255,255,255,0.85)] p-2 backdrop-blur-[11px] dark:border-white/10 dark:bg-[rgba(32,32,32,0.9)]"
 						>
 							<button
 								type="button"
 								onClick={() => {
-									startReply(actionMenu.message)
-									setActionMenu(null)
+									startReply(actionMenuData.message)
+									setActionMenuOpen(false)
 								}}
 								className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 text-left text-base text-[#17181c] hover:bg-black/5 dark:text-[#f5f5f5] dark:hover:bg-white/10"
 							>
@@ -1419,13 +1435,11 @@ export function ChatWindow({
 							<button
 								type="button"
 								onClick={() => {
-									if (meId == null) {
-										setActionMenu(null)
-										return
+									if (meId != null) {
+										setReactionPickerRect(actionMenuData.rect)
+										setReactionPickerFor(actionMenuData.message.id)
 									}
-									setReactionPickerRect(actionMenu.rect)
-									setReactionPickerFor(actionMenu.message.id)
-									setActionMenu(null)
+									setActionMenuOpen(false)
 								}}
 								className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 text-left text-base text-[#17181c] hover:bg-black/5 dark:text-[#f5f5f5] dark:hover:bg-white/10"
 							>
@@ -1433,7 +1447,7 @@ export function ChatWindow({
 								<Smile aria-hidden="true" className="h-[18px] w-[18px]" />
 							</button>
 						</div>
-					</>,
+					</div>,
 					document.body
 				)}
 			{lightboxUrl && (

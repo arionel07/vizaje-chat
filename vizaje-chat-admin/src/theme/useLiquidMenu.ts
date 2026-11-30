@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { animateLiquidMenu } from './liquidMenu'
 
 // Привязывает пружинный liquid-glass морф (см. liquidMenu.ts) к открытию/
@@ -7,7 +7,14 @@ import { animateLiquidMenu } from './liquidMenu'
 // (т.е. рендерить панель, пока mounted, и передавать сюда свой open как есть).
 export function useLiquidMenu(open: boolean) {
 	const rootRef = useRef<HTMLDivElement | null>(null)
-	const triggerRef = useRef<HTMLButtonElement | null>(null)
+	// триггер обычно кнопка, но для меню «Ответить»/«Реакция» это чёткий
+	// клон сообщения (div) — отсюда и вытягивается панель, см. ChatWindow.
+	// Коллбэк-реф вместо RefObject — иначе TS не даёт присвоить один и тот же
+	// ref и <button>, и <div> (инвариантность RefObject<T>)
+	const triggerElRef = useRef<HTMLElement | null>(null)
+	const triggerRef = useCallback((node: HTMLElement | null) => {
+		triggerElRef.current = node
+	}, [])
 	const panelRef = useRef<HTMLDivElement | null>(null)
 	const [mounted, setMounted] = useState(open)
 	const cancelRef = useRef<{ cancel: () => void } | null>(null)
@@ -19,7 +26,7 @@ export function useLiquidMenu(open: boolean) {
 	useLayoutEffect(() => {
 		if (!mounted) return
 		const root = rootRef.current
-		const trigger = triggerRef.current
+		const trigger = triggerElRef.current
 		const panel = panelRef.current
 		if (!root || !trigger || !panel) return
 		cancelRef.current?.cancel()
