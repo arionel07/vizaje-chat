@@ -48,6 +48,22 @@ describe('тема виджета: GET/PUT /admin/settings/theme', () => {
 		await api('/admin/settings/theme', { method: 'PUT', token, body: { theme: 'winter' } })
 	})
 
+	test('PUT принимает newyear — тоже валидная тема', async () => {
+		const put = await api('/admin/settings/theme', {
+			method: 'PUT',
+			token,
+			body: { theme: 'newyear' }
+		})
+		expect(put.status).toBe(200)
+		expect(put.body).toEqual({ theme: 'newyear' })
+
+		const get = await api('/admin/settings/theme', { token })
+		expect(get.body).toEqual({ theme: 'newyear' })
+
+		// возвращаем обратно на winter — на неё опираются тесты ниже
+		await api('/admin/settings/theme', { method: 'PUT', token, body: { theme: 'winter' } })
+	})
+
 	test('PUT без токена → 401', async () => {
 		expect(
 			(await api('/admin/settings/theme', { method: 'PUT', body: { theme: 'classic' } }))

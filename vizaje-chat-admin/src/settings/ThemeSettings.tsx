@@ -12,7 +12,8 @@ import {
 const THEME_LABELS: Record<WidgetTheme, string> = {
 	classic: 'Classic',
 	winter: 'Winter',
-	halloween: 'Halloween'
+	halloween: 'Halloween',
+	newyear: 'New Year'
 }
 
 // Сезонное оформление виджета на сайте (сейчас — падающие снежинки в Winter).

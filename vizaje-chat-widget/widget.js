@@ -39,12 +39,15 @@
  *   data-offset-right / data-offset-left — отступ от края в px (по умолчанию 20);
  *                        действует тот, что соответствует data-position
  *
- * Сезонная тема (Classic / Winter) — не атрибут, а настройка в админке
- * (GET/PUT /admin/settings/theme); виджет сам забирает её через GET /widget/config
- * при загрузке страницы. Winter — поверх панели падают снежинки (CSS-анимация,
- * pointer-events: none), плюс статичные декорации: шапка снега на поле ввода,
- * сосульки и шапка Санты на тайле-«логотипе» в шапке панели, гирлянда над шапкой.
- * Classic — без эффектов.
+ * Сезонная тема (Classic / Winter / Halloween / New Year) — не атрибут, а
+ * настройка в админке (GET/PUT /admin/settings/theme); виджет сам забирает её
+ * через GET /widget/config при загрузке страницы. Winter — поверх панели падают
+ * снежинки (CSS-анимация, pointer-events: none), плюс статичные декорации:
+ * шапка снега на поле ввода, сосульки и шапка Санты на тайле-«логотипе» в шапке
+ * панели, гирлянда над шапкой. Halloween — узор за лентой сообщений, оранжевый
+ * акцент, подменённый аватар. New Year — пока только акцент (красный с золотом
+ * на кнопке отправки и линии над полем ввода); узор и аватар подключим, когда
+ * будут готовы картинки. Classic — без эффектов.
  */
 ;(function () {
 	if (window.__vizajeChatLoaded) return
@@ -611,6 +614,12 @@
   .root.halloween .messages { background-image: url("${HALLOWEEN_PATTERN_URL}"); background-repeat: repeat; background-size: 160px 160px; }
   .root.halloween .composer { border-top-color: #cd5f14; }
   .root.halloween .send { background: #cd5f14; color: #fff; }
+
+  /* сезонная тема «New Year»: акцент красный с золотом на кнопке отправки и
+     линии над полем ввода; без падающих снежинок и без узора/аватара —
+     добавим, когда будут готовы картинки (см. applyHalloweenTheme для образца) */
+  .root.newyear .composer { border-top-color: #c21e23; }
+  .root.newyear .send { background: #c21e23; color: #ffd700; }
 
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .toast, .proactive, .root.open .panel, .vizi-slime, .vizi-slime-eye, .vizi-slime-shadow, .vizi-typing-bubble, .vizi-dot, .row.flash .bubble, .mic-btn.listening { animation: none; } .launcher { transition: none; } .flake { animation: none; display: none; } }
@@ -1405,6 +1414,8 @@
 				renderWinterDecor()
 			} else if (theme === 'halloween') {
 				applyHalloweenTheme()
+			} else if (theme === 'newyear') {
+				rootEl.classList.add('newyear')
 			}
 		} catch {
 			// сбой — тему просто не включаем, обычный вид не хуже
