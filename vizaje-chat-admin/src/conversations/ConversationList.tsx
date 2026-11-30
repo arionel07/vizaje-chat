@@ -756,16 +756,11 @@ export function ConversationList({
 											: 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
 									}`}
 								>
-									<span className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-black/[0.08] text-[11px] font-normal text-zinc-900 dark:bg-white/[0.14] dark:text-white">
-										{channelInitials(c.channel)}
-										{c.assigneeEmail && (
-											<span
-												title={`Назначена: ${c.assigneeEmail}`}
-												className="absolute -bottom-0.5 -right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-semibold text-white ring-2 ring-[#fafafa] dark:bg-zinc-100 dark:text-zinc-900 dark:ring-[#0e0e0e]"
-											>
-												{initials(c.assigneeEmail)}
-											</span>
-										)}
+									<span
+										title={c.assigneeEmail ? `Назначена: ${c.assigneeEmail}` : undefined}
+										className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-black/[0.08] text-[11px] font-normal text-zinc-900 dark:bg-white/[0.14] dark:text-white"
+									>
+										{c.assigneeEmail ? initials(c.assigneeEmail) : channelInitials(c.channel)}
 									</span>
 									<span className="min-w-0 flex-1">
 										<span className="flex items-baseline justify-between gap-2">
