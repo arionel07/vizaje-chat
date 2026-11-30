@@ -7,11 +7,17 @@ import {
 	Lock,
 	LogOut,
 	MessageSquare,
+	Moon,
+	MoreVertical,
 	Search,
 	Send,
 	Settings,
+	Sparkles,
+	Sun,
 	Trash2,
 	User,
+	Volume2,
+	VolumeX,
 	X
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,12 +44,12 @@ import {
 	updateFaviconBadge,
 	updateTitle
 } from '../notifications/alerts'
+import { isSoundMuted, setSoundMuted } from '../notifications/alerts'
 import { isWithinSchedule } from '../notifications/schedule'
-import { SoundToggle } from '../notifications/SoundToggle'
 import { ensureWebPushSubscription } from '../notifications/webpush'
 import { ProductSearch } from '../products/ProductSearch'
-import { ThemeToggle } from '../theme/ThemeToggle'
-import { UiStyleToggle } from '../theme/UiStyleToggle'
+import { useTheme } from '../theme/useTheme'
+import { useUiStyle } from '../theme/useUiStyle'
 
 const NOTIFICATION_TEXT_LIMIT = 200
 
@@ -207,6 +213,12 @@ export function ConversationList({
 	// для ряда быстрого перехода к беседам конкретного оператора (op:<id>)
 	operators: Operator[]
 }) {
+	// звук/тема/прототип нового вида — под одной кнопкой «Ещё» в шапке (не 6
+	// отдельных иконок подряд), по образцу «⋮»-меню в ChatWindow на телефоне
+	const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+	const [soundMuted, setSoundMutedState] = useState(isSoundMuted)
+	const { theme, toggle: toggleTheme } = useTheme()
+	const { style: uiStyle, toggle: toggleUiStyle } = useUiStyle()
 	const [conversations, setConversations] = useState<Conversation[]>([])
 	const [counts, setCounts] = useState<ConversationCounts | null>(null)
 	const [filter, setFilter] = useState<ConversationFilter>('all')
@@ -465,37 +477,99 @@ export function ConversationList({
 		<div className="flex h-full min-h-0 flex-col">
 			<header className="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
 				<h1 className="text-xl font-semibold tracking-tight">Беседы</h1>
-				<div className="flex items-center">
-					<SoundToggle />
-					<UiStyleToggle />
-					<ThemeToggle compact />
+				{/* звук/тема/прототип нового вида/аналитика/настройки/выход — раньше
+				    6 отдельных иконок подряд, теперь одна кнопка «Ещё», как «⋮»-меню
+				    в ChatWindow на телефоне (тот же приём: fixed-оверлей закрывает по клику вне) */}
+				<div className="relative shrink-0">
 					<button
 						type="button"
-						onClick={onOpenAnalytics}
-						aria-label="Аналитика"
-						title="Аналитика"
-						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
+						onClick={() => setMoreMenuOpen(v => !v)}
+						aria-label="Ещё"
+						aria-expanded={moreMenuOpen}
+						title="Ещё"
+						className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 ${
+							moreMenuOpen ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
+						}`}
 					>
-						<BarChart3 aria-hidden="true" className="h-5 w-5" />
+						<MoreVertical aria-hidden="true" className="h-5 w-5" />
 					</button>
-					<button
-						type="button"
-						onClick={onOpenSettings}
-						aria-label="Настройки"
-						title="Настройки"
-						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						<Settings aria-hidden="true" className="h-5 w-5" />
-					</button>
-					<button
-						type="button"
-						onClick={onLogout}
-						aria-label="Выйти"
-						title="Выйти"
-						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
-					>
-						<LogOut aria-hidden="true" className="h-5 w-5" />
-					</button>
+					{moreMenuOpen && (
+						<>
+							<div className="fixed inset-0 z-40" onClick={() => setMoreMenuOpen(false)} />
+							<div className="absolute right-0 top-12 z-50 w-60 rounded-lg border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+								<button
+									type="button"
+									onClick={() => {
+										setSoundMuted(!soundMuted)
+										setSoundMutedState(!soundMuted)
+									}}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									{soundMuted ? (
+										<VolumeX aria-hidden="true" className="h-4 w-4" />
+									) : (
+										<Volume2 aria-hidden="true" className="h-4 w-4" />
+									)}
+									Звук уведомлений: {soundMuted ? 'выключен' : 'включён'}
+								</button>
+								<button
+									type="button"
+									onClick={toggleTheme}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									{theme === 'dark' ? (
+										<Sun aria-hidden="true" className="h-4 w-4" />
+									) : (
+										<Moon aria-hidden="true" className="h-4 w-4" />
+									)}
+									{theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+								</button>
+								<button
+									type="button"
+									onClick={toggleUiStyle}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									<Sparkles
+										aria-hidden="true"
+										className={`h-4 w-4 ${uiStyle === 'dusk' ? 'text-violet-500' : ''}`}
+									/>
+									Новый вид (прототип): {uiStyle === 'dusk' ? 'включён' : 'выключен'}
+								</button>
+								<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+								<button
+									type="button"
+									onClick={() => {
+										setMoreMenuOpen(false)
+										onOpenAnalytics()
+									}}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									<BarChart3 aria-hidden="true" className="h-4 w-4" />
+									Аналитика
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										setMoreMenuOpen(false)
+										onOpenSettings()
+									}}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									<Settings aria-hidden="true" className="h-4 w-4" />
+									Настройки
+								</button>
+								<div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+								<button
+									type="button"
+									onClick={onLogout}
+									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+								>
+									<LogOut aria-hidden="true" className="h-4 w-4" />
+									Выйти
+								</button>
+							</div>
+						</>
+					)}
 				</div>
 			</header>
 

@@ -799,10 +799,10 @@ export function ChatWindow({
 						disabled={capturingAi}
 						aria-label="Спросить ИИ — скопировать скриншот беседы"
 						title="Скопировать скриншот беседы в буфер обмена (вставить можно куда угодно, Ctrl+V)"
-						className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-zinc-300/30 ${
+						className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:focus-visible:ring-zinc-300/30 ${
 							aiCopied
-								? 'border-emerald-300 bg-emerald-50 text-emerald-600 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-400'
-								: 'border-zinc-300 bg-transparent text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800'
+								? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400'
+								: 'bg-transparent text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
 						}`}
 					>
 						{aiCopied ? (
@@ -826,13 +826,16 @@ export function ChatWindow({
 							</option>
 						))}
 					</select>
+					{/* разделитель вместо рамки на каждой кнопке — иначе рамки подряд
+					    (ИИ/выбор/экспорт/удалить/закрыть) превращают хедер в стену коробок */}
+					<div aria-hidden="true" className="h-6 w-px shrink-0 bg-zinc-200 dark:bg-zinc-800" />
 					<button
 						type="button"
 						onClick={handleExport}
 						disabled={exporting}
 						aria-label="Скачать историю переписки"
 						title="Скачать историю переписки"
-						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-300 bg-transparent text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
+						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30"
 					>
 						<Download aria-hidden="true" className="h-4 w-4" />
 					</button>
@@ -843,7 +846,7 @@ export function ChatWindow({
 							disabled={deleting}
 							aria-label="Удалить беседу"
 							title="Удалить беседу"
-							className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-zinc-300 bg-transparent text-zinc-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:text-zinc-200 dark:hover:border-red-500/40 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+							className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-transparent text-zinc-700 transition-colors hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:text-zinc-200 dark:hover:bg-red-500/10 dark:hover:text-red-400"
 						>
 							<Trash2 aria-hidden="true" className="h-4 w-4" />
 						</button>
