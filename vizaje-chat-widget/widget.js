@@ -649,6 +649,11 @@
   .root.newyear .messages { background-image: url("${NEWYEAR_PATTERN_URL}"); background-repeat: repeat; background-size: 160px 160px; }
   .root.newyear .composer { border-top-color: #c21e23; }
   .root.newyear .send { background: #c21e23; color: #ffd700; }
+  /* --launcher-bg переопределён локально на .launcher (не на :root) — тайл-«логотип»
+     в шапке (.avatar) использует ту же переменную, но должен остаться чёрным
+     независимо от темы (см. комментарий у .avatar выше), поэтому трогаем только
+     кнопку-лаунчер и то, что внутри неё (бейдж, вырез-улыбка в иконке) */
+  .root.newyear .launcher { background: #c21e23; --launcher-bg: #c21e23; }
 
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
   @media (prefers-reduced-motion: reduce) { .toast, .proactive, .root.open .panel, .vizi-slime, .vizi-slime-eye, .vizi-slime-shadow, .vizi-typing-bubble, .vizi-dot, .row.flash .bubble, .mic-btn.listening { animation: none; } .launcher { transition: none; } .flake { animation: none; display: none; } }
