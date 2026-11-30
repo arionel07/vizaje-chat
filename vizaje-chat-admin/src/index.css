@@ -31,26 +31,27 @@ html.dusk {
   font-family:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
 }
+/* градиент — не прикидка, а пиксели с реальных скринов hark.com (вертикальный,
+   не диагональный: по x почти не меняется, см. замеры по колонке x=750) */
 html.dusk body {
-  background: linear-gradient(135deg, #356083 0%, #6a8da0 45%, #99adb1 75%, #eff1ef 100%);
+  background: linear-gradient(180deg, #344e71 0%, #43627f 25%, #688396 50%, #97a5a5 75%, #bab7a6 100%);
   background-attachment: fixed;
 }
 html.dusk.dark body {
-  background: linear-gradient(135deg, #232739 0%, #2d3457 45%, #5b6b9f 75%, #707ba3 100%);
+  background: linear-gradient(180deg, #1e2b55 0%, #30407b 25%, #6270a1 50%, #8789a0 75%, #948f95 100%);
   background-attachment: fixed;
 }
 
-/* «стеклянная» карточка-панель — переопределяет bg-white/zinc-900 + border-zinc-*
-   у .ui-panel (App.tsx), когда на <html> есть .dusk; выше по specificity, чем
-   одиночные utility-классы (html.dusk .ui-panel — 2 типа + 1 класс), поэтому
-   работает чисто через CSS, без JS-состояния и его рассинхронизации */
+/* карточка-панель — переопределяет bg-white/zinc-900 + border-zinc-* у .ui-panel
+   (App.tsx), когда на <html> есть .dusk; выше по specificity, чем одиночные
+   utility-классы (html.dusk .ui-panel — 2 типа + 1 класс), работает чисто через
+   CSS, без JS-состояния. Без backdrop-filter — на реальных скринах карточки
+   не размывают фон за собой, а просто плотная заливка чуть светлее/темнее фона */
 html.dusk .ui-panel {
-  background: rgba(255, 255, 255, 0.55);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.8);
   border-color: rgba(255, 255, 255, 0.6);
 }
 html.dusk.dark .ui-panel {
-  background: rgba(35, 39, 57, 0.6);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(36, 50, 95, 0.82);
+  border-color: rgba(255, 255, 255, 0.1);
 }
