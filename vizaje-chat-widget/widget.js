@@ -65,7 +65,7 @@
 	// сезонная тема Halloween — подменяет аватар (см. applyHalloweenTheme ниже)
 	const AVATAR_URL_HALLOWEEN = `${ASSET_BASE}public/vizi-halloween.jpg`
 	// сезонная тема New Year — подменяет аватар (см. applyNewYearTheme ниже)
-	const AVATAR_URL_NEWYEAR = `${ASSET_BASE}public/vizi-newyear.png`
+	const AVATAR_URL_NEWYEAR = `${ASSET_BASE}public/vizi-newyear.jpg`
 	const THEME = ['light', 'dark'].includes(cfg.theme) ? cfg.theme : 'auto'
 	// data-lang — явное переопределение; без него смотрим <html lang> страницы.
 	// Так один и тот же <script> работает одинаково на ru- и ro-страницах сайта,
