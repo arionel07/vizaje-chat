@@ -214,8 +214,21 @@ export function ConversationList({
 	operators: Operator[]
 }) {
 	// звук/тема/прототип нового вида — под одной кнопкой «Ещё» в шапке (не 6
-	// отдельных иконок подряд), по образцу «⋮»-меню в ChatWindow на телефоне
+	// отдельных иконок подряд), по образцу «⋮»-меню в ChatWindow на телефоне.
+	// moreMenuClosing — отдельно от moreMenuOpen: чтобы доиграть анимацию
+	// закрытия (liquid-glass морф обратно в кнопку), меню остаётся в DOM ещё
+	// ANIMATION_MS после закрытия, с классом .animate-menu-liquid-out
 	const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+	const [moreMenuClosing, setMoreMenuClosing] = useState(false)
+	const closeMoreMenuTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+	const closeMoreMenu = useCallback(() => {
+		setMoreMenuClosing(true)
+		closeMoreMenuTimerRef.current = setTimeout(() => {
+			setMoreMenuOpen(false)
+			setMoreMenuClosing(false)
+		}, 180)
+	}, [])
+	useEffect(() => () => clearTimeout(closeMoreMenuTimerRef.current), [])
 	const [soundMuted, setSoundMutedState] = useState(isSoundMuted)
 	const { theme, toggle: toggleTheme } = useTheme()
 	const { style: uiStyle, toggle: toggleUiStyle } = useUiStyle()
@@ -483,20 +496,24 @@ export function ConversationList({
 				<div className="relative shrink-0">
 					<button
 						type="button"
-						onClick={() => setMoreMenuOpen(v => !v)}
+						onClick={() => (moreMenuOpen ? closeMoreMenu() : setMoreMenuOpen(true))}
 						aria-label="Ещё"
-						aria-expanded={moreMenuOpen}
+						aria-expanded={moreMenuOpen && !moreMenuClosing}
 						title="Ещё"
-						className={`flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 ${
-							moreMenuOpen ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
+						className={`relative z-50 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-zinc-700 transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus-visible:ring-zinc-300/30 ${
+							moreMenuOpen && !moreMenuClosing ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-transparent'
 						}`}
 					>
 						<MoreVertical aria-hidden="true" className="h-5 w-5" />
 					</button>
 					{moreMenuOpen && (
 						<>
-							<div className="fixed inset-0 z-40" onClick={() => setMoreMenuOpen(false)} />
-							<div className="absolute right-0 top-12 z-50 w-60 rounded-lg border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+							<div className="fixed inset-0 z-40" onClick={closeMoreMenu} />
+							<div
+								style={{ transformOrigin: 'top right' }}
+								className={`absolute right-0 top-12 z-50 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
+									moreMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
+								}`}>
 								<button
 									type="button"
 									onClick={() => {
@@ -539,7 +556,7 @@ export function ConversationList({
 								<button
 									type="button"
 									onClick={() => {
-										setMoreMenuOpen(false)
+										closeMoreMenu()
 										onOpenAnalytics()
 									}}
 									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
@@ -550,7 +567,7 @@ export function ConversationList({
 								<button
 									type="button"
 									onClick={() => {
-										setMoreMenuOpen(false)
+										closeMoreMenu()
 										onOpenSettings()
 									}}
 									className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
