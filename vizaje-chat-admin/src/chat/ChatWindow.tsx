@@ -103,16 +103,18 @@ const authorLabel = (sender: string) =>
 // общие классы пузыря сообщения — используются и в самом списке, и в чётком
 // клоне сообщения, который рисуется поверх меню «Ответить»/«Реакция» (см. ниже)
 function bubbleClassFor(m: Message, mine: boolean, flashed: boolean) {
-	// в светлой теме #f2f2f2 почти сливается с градиентом фона — тень добавляет
-	// пузырю видимую границу, не меняя сам цвет из макета; визитёр теперь белый,
-	// а не светло-серый — иначе он сливался с «моим» #f2f2f2
+	// пузырь оператора инвертируется между темами, как в макете Figma —
+	// чёрный на светлой, светло-серый на тёмной (а не светлый в обеих, как
+	// было раньше: это была ошибка — перепутал со скриншотом тёмной темы).
+	// Белый фон визитёра на светлой теме получает тень, иначе сливается
+	// с градиентом страницы
 	return `min-w-0 whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px] shadow-[0_1px_3px_rgba(0,0,0,0.1)] transition-shadow [@media(hover:none)]:select-none [@media(hover:none)]:[-webkit-touch-callout:none] dark:shadow-none ${
 		flashed ? 'ring-2 ring-zinc-900 dark:ring-white' : ''
 	} ${
 		m.failed
 			? 'rounded-br-md border border-red-500 text-red-600 dark:text-red-400'
 			: mine
-				? 'rounded-br-md bg-[#f2f2f2] text-[#111111]'
+				? 'rounded-br-md bg-[#111] text-white shadow-none dark:bg-[#f2f2f2] dark:text-[#111111]'
 				: m.sender === 'bot'
 					? 'rounded-bl-md bg-violet-50 text-violet-950 dark:bg-violet-500/15 dark:text-violet-100'
 					: 'rounded-bl-md bg-white text-[#1b1c20] dark:bg-[#202020] dark:text-[#f5f5f5]'
