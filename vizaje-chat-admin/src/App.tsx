@@ -115,7 +115,9 @@ function App() {
 			    во время перехода круглая кнопка позиционируется absolute поверх места
 			    панели, а не следующим flex-соседом — иначе в момент размонтирования
 			    панели кнопка «прыгала» бы с её правого края на левый */}
-			<div className="relative shrink-0 md:self-start">
+			<div
+				className={`relative shrink-0 md:flex md:w-auto md:self-start ${showMain ? 'hidden' : 'flex w-full'}`}
+			>
 				{(!sidebarCollapsed || sidebarTransitioning) && (
 					<aside
 						style={{ transformOrigin: 'top left' }}
