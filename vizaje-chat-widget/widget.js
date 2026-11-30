@@ -51,8 +51,13 @@
  * без эффектов.
  */
 ;(function () {
+	// Бамп при каждом релевантном изменении виджета — виден в консоли браузера,
+	// по нему легко убедиться, что отдалась свежая версия, а не кэш/CDN-копия
+	const WIDGET_VERSION = '2026.11.30-1'
 	if (window.__vizajeChatLoaded) return
 	window.__vizajeChatLoaded = true
+	window.__vizajeChatVersion = WIDGET_VERSION
+	console.debug('[vizaje-chat] widget.js', WIDGET_VERSION)
 
 	const script =
 		document.currentScript || document.querySelector('script[data-api]')
