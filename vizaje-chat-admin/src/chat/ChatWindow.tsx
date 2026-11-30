@@ -41,7 +41,7 @@ import {
 	type UploadedAttachment
 } from '../lib/api'
 import { API_URL } from '../lib/config'
-import { channelInitials, formatTime } from '../lib/format'
+import { channelInitials, formatTime, initials } from '../lib/format'
 import { connectAdminWs, type AdminWs } from '../lib/ws'
 import { InstagramIcon } from '../icons/InstagramIcon'
 import { CannedResponsesPanel } from './CannedResponsesPanel'
@@ -819,8 +819,13 @@ export function ChatWindow({
 					>
 						<ChevronLeft aria-hidden="true" className="h-6 w-6" />
 					</button>
-					<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/5 text-[12px] font-medium text-zinc-900 dark:bg-[#303030] dark:text-[#f5f5f5]">
-						{channelInitials(conversation.channel)}
+					<span
+						title={conversation.assigneeEmail ? `Назначена: ${conversation.assigneeEmail}` : undefined}
+						className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/5 text-[12px] font-medium text-zinc-900 dark:bg-[#303030] dark:text-[#f5f5f5]"
+					>
+						{conversation.assigneeEmail
+							? initials(conversation.assigneeEmail)
+							: channelInitials(conversation.channel)}
 					</span>
 					<div className="min-w-0 flex-1">
 						<h2 className="flex items-center gap-1.5 truncate text-base font-medium leading-tight text-zinc-900 dark:text-[#f5f5f5]">
