@@ -45,9 +45,10 @@
  * снежинки (CSS-анимация, pointer-events: none), плюс статичные декорации:
  * шапка снега на поле ввода, сосульки и шапка Санты на тайле-«логотипе» в шапке
  * панели, гирлянда над шапкой. Halloween — узор за лентой сообщений, оранжевый
- * акцент, подменённый аватар. New Year — пока только акцент (красный с золотом
- * на кнопке отправки и линии над полем ввода); узор и аватар подключим, когда
- * будут готовы картинки. Classic — без эффектов.
+ * акцент, подменённый аватар. New Year — тот же приём: узор (ёлочный шар, ёлка,
+ * подарок, носок, снежинка, звёздочка, леденец-трость, колокольчик), акцент
+ * красный с золотом, аватар — котик-маскот в шапке Санты и шарфе. Classic —
+ * без эффектов.
  */
 ;(function () {
 	if (window.__vizajeChatLoaded) return
@@ -63,6 +64,8 @@
 	const AVATAR_URL = `${ASSET_BASE}public/vizi-profili.png`
 	// сезонная тема Halloween — подменяет аватар (см. applyHalloweenTheme ниже)
 	const AVATAR_URL_HALLOWEEN = `${ASSET_BASE}public/vizi-halloween.jpg`
+	// сезонная тема New Year — подменяет аватар (см. applyNewYearTheme ниже)
+	const AVATAR_URL_NEWYEAR = `${ASSET_BASE}public/vizi-newyear.png`
 	const THEME = ['light', 'dark'].includes(cfg.theme) ? cfg.theme : 'auto'
 	// data-lang — явное переопределение; без него смотрим <html lang> страницы.
 	// Так один и тот же <script> работает одинаково на ru- и ro-страницах сайта,
@@ -256,6 +259,31 @@
 <use href="#ghost" x="36" y="132"/>
 </svg>`
 	const HALLOWEEN_PATTERN_URL = `data:image/svg+xml,${encodeURIComponent(HALLOWEEN_PATTERN_SVG)}`
+
+	// сезонная тема «New Year»: тот же приём, что у Halloween — ёлочный шар,
+	// ёлка со звездой, подарок, носок, снежинка, звёздочка, леденец-трость,
+	// колокольчик; тайл 160×160, закреплён за фоном .messages
+	const NEWYEAR_PATTERN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+<defs>
+<g id="ny-ornament"><rect x="7" y="0" width="4" height="2.5" rx="1" fill="#c21e23" fill-opacity=".2"/><circle cx="9" cy="2.2" r="1.3" fill="none" stroke="#c21e23" stroke-opacity=".25" stroke-width="1"/><circle cx="9" cy="10" r="7" fill="#c21e23" fill-opacity=".16"/></g>
+<g id="ny-spark"><path d="M3 0 L3.8 2.2 L6 3 L3.8 3.8 L3 6 L2.2 3.8 L0 3 L2.2 2.2 Z" fill="#ffd700" fill-opacity=".3"/></g>
+<g id="ny-tree"><polygon points="9,0 4,6 7,6 2,11 8,11 8,14 10,14 10,11 16,11 11,6 14,6" fill="#c21e23" fill-opacity=".16"/><use href="#ny-spark" x="6.5" y="-5" width="5" height="5"/></g>
+<g id="ny-gift"><rect x="0" y="4" width="14" height="10" fill="#c21e23" fill-opacity=".16"/><rect x="5.5" y="4" width="3" height="10" fill="#ffd700" fill-opacity=".25"/><circle cx="5" cy="2" r="2" fill="none" stroke="#ffd700" stroke-opacity=".3" stroke-width="1"/><circle cx="9" cy="2" r="2" fill="none" stroke="#ffd700" stroke-opacity=".3" stroke-width="1"/></g>
+<g id="ny-stocking"><path d="M4 0 H12 V8 Q12 10 10 10 H8 L4 16 Q2 19 -1 17 Q-3 15 -1 13 L2 9 V0 Z" fill="#c21e23" fill-opacity=".16"/></g>
+<g id="ny-snowflake"><g stroke="#c21e23" stroke-opacity=".22" stroke-width="1" stroke-linecap="round"><line x1="7" y1="0" x2="7" y2="14"/><line x1="0" y1="7" x2="14" y2="7"/><line x1="2" y1="2" x2="12" y2="12"/><line x1="2" y1="12" x2="12" y2="2"/></g></g>
+<g id="ny-cane"><path d="M10 1 A4 4 0 1 1 6 5 V16" fill="none" stroke="#c21e23" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/></g>
+<g id="ny-bell"><path d="M7 1 A4 4 0 0 1 11 5 V7 Q14 9 14 12 H0 Q0 9 3 7 V5 A4 4 0 0 1 7 1 Z" fill="#c21e23" fill-opacity=".16"/><circle cx="7" cy="13.5" r="1.3" fill="#c21e23" fill-opacity=".16"/></g>
+</defs>
+<use href="#ny-ornament" x="12" y="8"/>
+<use href="#ny-tree" x="46" y="8"/>
+<use href="#ny-gift" x="92" y="12"/>
+<use href="#ny-stocking" x="128" y="44"/>
+<use href="#ny-snowflake" x="20" y="92"/>
+<use href="#ny-spark" x="62" y="108"/>
+<use href="#ny-cane" x="104" y="100"/>
+<use href="#ny-bell" x="40" y="134"/>
+</svg>`
+	const NEWYEAR_PATTERN_URL = `data:image/svg+xml,${encodeURIComponent(NEWYEAR_PATTERN_SVG)}`
 	const ACK_TIMEOUT_MS = 10000 // подтверждение sent не пришло — перестаём отслеживать
 	const TYPING_EMIT_MS = 3000 // не чаще, чем раз в 3 с сообщаем «печатаю»
 	const TYPING_SHOW_MS = 5000 // «печатает» гаснет, если событий больше нет
@@ -615,9 +643,10 @@
   .root.halloween .composer { border-top-color: #cd5f14; }
   .root.halloween .send { background: #cd5f14; color: #fff; }
 
-  /* сезонная тема «New Year»: акцент красный с золотом на кнопке отправки и
-     линии над полем ввода; без падающих снежинок и без узора/аватара —
-     добавим, когда будут готовы картинки (см. applyHalloweenTheme для образца) */
+  /* сезонная тема «New Year»: тот же приём, что у Halloween — узор за лентой
+     сообщений + акцент красный с золотом на кнопке отправки и линии над полем
+     ввода; без падающего эффекта (снежинки уже заняты темой Winter) */
+  .root.newyear .messages { background-image: url("${NEWYEAR_PATTERN_URL}"); background-repeat: repeat; background-size: 160px 160px; }
   .root.newyear .composer { border-top-color: #c21e23; }
   .root.newyear .send { background: #c21e23; color: #ffd700; }
 
@@ -1415,7 +1444,7 @@
 			} else if (theme === 'halloween') {
 				applyHalloweenTheme()
 			} else if (theme === 'newyear') {
-				rootEl.classList.add('newyear')
+				applyNewYearTheme()
 			}
 		} catch {
 			// сбой — тему просто не включаем, обычный вид не хуже
@@ -1429,6 +1458,14 @@
 		rootEl.classList.add('halloween')
 		for (const img of root.querySelectorAll('.avatar-img')) {
 			img.src = AVATAR_URL_HALLOWEEN
+		}
+	}
+
+	// то же самое для New Year — чёрный котик-маскот в шапке Санты и шарфе
+	function applyNewYearTheme() {
+		rootEl.classList.add('newyear')
+		for (const img of root.querySelectorAll('.avatar-img')) {
+			img.src = AVATAR_URL_NEWYEAR
 		}
 	}
 
