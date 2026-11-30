@@ -1,8 +1,9 @@
 import {
-	ArrowDown,
-	ArrowLeft,
+	ArrowUp,
 	Bot,
 	Check,
+	ChevronDown,
+	ChevronLeft,
 	Download,
 	Lock,
 	MessageSquareText,
@@ -16,7 +17,6 @@ import {
 	Sparkles,
 	Square,
 	Trash2,
-	User,
 	X
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -41,7 +41,7 @@ import {
 	type UploadedAttachment
 } from '../lib/api'
 import { API_URL } from '../lib/config'
-import { formatTime } from '../lib/format'
+import { channelInitials, formatTime } from '../lib/format'
 import { connectAdminWs, type AdminWs } from '../lib/ws'
 import { InstagramIcon } from '../icons/InstagramIcon'
 import { CannedResponsesPanel } from './CannedResponsesPanel'
@@ -165,8 +165,6 @@ export function ChatWindow({
 	// на телефоне вторичные действия хедера (назначить/скачать/удалить/закрыть)
 	// спрятаны за одной кнопкой «⋮», как в Telegram — на десктопе не используется
 	const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
-	// эмодзи/прикрепить/шаблоны — за одной кнопкой «⋮» в композере, как в Telegram
-	const [composerMenuOpen, setComposerMenuOpen] = useState(false)
 	// id сообщения, у которого сейчас открыт пикер реакций (❤️ 👍 🔥 🙏), и
 	// координаты кнопки-триггера — пикер рендерится порталом в body (см. ниже),
 	// иначе его обрезает overflow-y-auto списка сообщений, если открыть рядом
@@ -817,10 +815,10 @@ export function ChatWindow({
 						aria-label="Назад к списку бесед"
 						className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 md:hidden"
 					>
-						<ArrowLeft aria-hidden="true" className="h-5 w-5" />
+						<ChevronLeft aria-hidden="true" className="h-6 w-6" />
 					</button>
-					<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/5 text-zinc-700 dark:bg-[#303030] dark:text-[#f5f5f5]">
-						<User aria-hidden="true" className="h-5 w-5" />
+					<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-black/5 text-[12px] font-medium text-zinc-900 dark:bg-[#303030] dark:text-[#f5f5f5]">
+						{channelInitials(conversation.channel)}
 					</span>
 					<div className="min-w-0 flex-1">
 						<h2 className="flex items-center gap-1.5 truncate text-base font-medium leading-tight text-zinc-900 dark:text-[#f5f5f5]">
@@ -919,6 +917,19 @@ export function ChatWindow({
 								>
 									<Download aria-hidden="true" className="h-4 w-4" />
 									Скачать историю
+								</button>
+								<button
+									type="button"
+									onClick={() => {
+										setCannedOpen(o => !o)
+										setHeaderMenuOpen(false)
+									}}
+									aria-expanded={cannedOpen}
+									aria-controls="canned-panel"
+									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+								>
+									<MessageSquareText aria-hidden="true" className="h-4 w-4" />
+									Шаблоны ответов
 								</button>
 								<button
 									type="button"
@@ -1094,9 +1105,9 @@ export function ChatWindow({
 					onClick={scrollToBottom}
 					aria-label="К последним сообщениям"
 					title="К последним сообщениям"
-					className="absolute bottom-4 right-4 z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-700 shadow-md transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:right-6 dark:bg-[#262626] dark:text-[#f5f5f5] dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30"
+					className="absolute bottom-4 right-4 z-10 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#e6e6e8] bg-white text-zinc-700 shadow-[0_2px_4px_rgba(0,0,0,0.12)] transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:right-6"
 				>
-					<ArrowDown aria-hidden="true" className="h-5 w-5" />
+					<ChevronDown aria-hidden="true" className="h-5 w-5" />
 				</button>
 			)}
 
@@ -1193,8 +1204,11 @@ export function ChatWindow({
 					hidden
 					onChange={e => handleFileSelect(e.target.files?.[0])}
 				/>
-				{/* ПК — как и было, три отдельные кнопки в ряд */}
-				<div className="hidden shrink-0 items-center gap-[10px] md:flex">
+				{/* На телефоне — одна «таблетка» (как в Figma): плоские иконки без фона
+				    внутри общей полупрозрачной капсулы. На ПК md:contents убирает эту
+				    обёртку из потока — те же кнопки становятся обычными соседями формы,
+				    каждая в своём квадрате с фоном (как было и как в десктопном макете) */}
+				<div className="flex min-w-0 flex-1 items-center gap-2 rounded-[29px] border border-[rgba(218,218,221,0.72)] bg-[rgba(255,255,255,0.76)] px-3 dark:border-[rgba(255,255,255,0.2)] dark:bg-[rgba(17,19,24,0.78)] md:contents">
 					<button
 						type="button"
 						onClick={() => {
@@ -1204,167 +1218,86 @@ export function ChatWindow({
 						aria-label="Эмодзи"
 						aria-expanded={emojiOpen}
 						aria-controls="emoji-panel"
-						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
-							emojiOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
+						className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center text-zinc-600 dark:text-[#a0a2a8] md:h-9 md:w-9 md:rounded-[10px] md:text-zinc-600 md:hover:bg-black/10 md:focus-visible:outline-none md:focus-visible:ring-2 md:focus-visible:ring-zinc-900/30 md:dark:text-[#f5f5f5] md:dark:hover:bg-white/15 md:dark:focus-visible:ring-zinc-300/30 ${
+							emojiOpen ? 'md:bg-black/10 md:dark:bg-white/15' : 'md:bg-[#f0f0f0] md:dark:bg-[#202020]'
 						}`}
 					>
-						<Smile aria-hidden="true" className="h-5 w-5" />
+						<Smile aria-hidden="true" className="h-[18px] w-[18px] md:h-5 md:w-5" />
 					</button>
 					<button
 						type="button"
 						onClick={() => fileInputRef.current?.click()}
 						aria-label="Прикрепить изображение"
 						title="Прикрепить изображение"
-						className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 bg-black/5 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:bg-[#202020] dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30"
+						className="flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center text-zinc-600 dark:text-[#a0a2a8] md:h-9 md:w-9 md:rounded-[10px] md:bg-[#f0f0f0] md:text-zinc-600 md:hover:bg-black/10 md:focus-visible:outline-none md:focus-visible:ring-2 md:focus-visible:ring-zinc-900/30 md:dark:bg-[#202020] md:dark:text-[#f5f5f5] md:dark:hover:bg-white/15 md:dark:focus-visible:ring-zinc-300/30"
 					>
-						<Paperclip aria-hidden="true" className="h-5 w-5" />
+						<Paperclip aria-hidden="true" className="h-[18px] w-[18px] md:h-5 md:w-5" />
 					</button>
-					<button
-						type="button"
-						onClick={() => {
-							setCannedOpen(o => !o)
-							setEmojiOpen(false)
+					<textarea
+						ref={inputRef}
+						value={input}
+						rows={1}
+						onKeyDown={e => {
+							if (e.key === 'Escape') {
+								if (emojiOpen) setEmojiOpen(false)
+								else if (cannedOpen) setCannedOpen(false)
+								else if (replyTarget) setReplyTarget(null)
+								return
+							}
+							// Enter — отправить, Shift+Enter — новая строка; не мешаем IME-вводу
+							// (тот же приём, что в виджете, см. widget.js)
+							if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+								e.preventDefault()
+								sendMessage()
+							}
 						}}
-						aria-label="Шаблоны ответов"
-						aria-expanded={cannedOpen}
-						aria-controls="canned-panel"
-						title="Шаблоны ответов"
-						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
-							cannedOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
-						}`}
-					>
-						<MessageSquareText aria-hidden="true" className="h-5 w-5" />
-					</button>
-				</div>
-				{/* телефон — те же три действия за одной кнопкой «⋮», как в Telegram */}
-				<div className="relative shrink-0 md:hidden">
-					<button
-						type="button"
-						onClick={() => setComposerMenuOpen(o => !o)}
-						aria-label="Ещё"
-						aria-expanded={composerMenuOpen}
-						className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 text-zinc-600 hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/15 dark:focus-visible:ring-zinc-300/30 ${
-							composerMenuOpen || emojiOpen || cannedOpen
-								? 'bg-black/10 dark:bg-white/15'
-								: 'bg-black/5 dark:bg-[#202020]'
-						}`}
-					>
-						<MoreVertical aria-hidden="true" className="h-5 w-5" />
-					</button>
-					{composerMenuOpen && (
-						<>
-							<div
-								className="fixed inset-0 z-40"
-								onClick={() => setComposerMenuOpen(false)}
-							/>
-							<div className="absolute bottom-full left-0 z-50 mb-2 w-56 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
-								<button
-									type="button"
-									onClick={() => {
-										setEmojiOpen(o => !o)
-										setCannedOpen(false)
-										setComposerMenuOpen(false)
-									}}
-									aria-expanded={emojiOpen}
-									aria-controls="emoji-panel"
-									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<Smile aria-hidden="true" className="h-4 w-4" />
-									Эмодзи
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										fileInputRef.current?.click()
-										setComposerMenuOpen(false)
-									}}
-									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<Paperclip aria-hidden="true" className="h-4 w-4" />
-									Прикрепить изображение
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										setCannedOpen(o => !o)
-										setEmojiOpen(false)
-										setComposerMenuOpen(false)
-									}}
-									aria-expanded={cannedOpen}
-									aria-controls="canned-panel"
-									className="flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-2 text-left text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-								>
-									<MessageSquareText aria-hidden="true" className="h-4 w-4" />
-									Шаблоны ответов
-								</button>
-							</div>
-						</>
+						onChange={e => {
+							setInput(e.target.value)
+							notifyTyping(e.target.value)
+						}}
+						onPaste={e => {
+							// скриншот/картинка из буфера обмена (Ctrl+V) — тот же путь, что
+							// и выбор файла через меню «⋮»; если в буфере не картинка, просто
+							// даём браузеру вставить текст как обычно
+							const file = Array.from(e.clipboardData.items)
+								.find(item => item.type.startsWith('image/'))
+								?.getAsFile()
+							if (!file) return
+							e.preventDefault()
+							handleFileSelect(file)
+						}}
+						placeholder={dictation.listening ? 'Говорите…' : 'Ответ…'}
+						aria-label="Сообщение"
+						className="box-border max-h-[120px] min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent py-[18px] text-[15px] leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-500 dark:text-[#f5f5f5] dark:placeholder:text-[#a0a2a8] md:min-h-[46px] md:rounded-[12px] md:border md:border-[#e6e6e6] md:bg-white md:px-4 md:py-2.5 md:placeholder:text-zinc-400 md:focus:border-black/20 md:focus:ring-2 md:focus:ring-zinc-900/10 md:dark:border-[#2a2a2a] md:dark:bg-[#191919] md:dark:placeholder:text-[#a2a2a2] md:dark:focus:border-[#3a3a3a] md:dark:focus:ring-zinc-300/10"
+					/>
+					{dictation.supported && (
+						<button
+							type="button"
+							onClick={dictation.toggle}
+							aria-label={dictation.listening ? 'Остановить диктовку' : 'Надиктовать сообщение'}
+							aria-pressed={dictation.listening}
+							title="Голосовой ввод: речь распознаёт ваш браузер"
+							className={`flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center md:h-[38px] md:w-[38px] md:rounded-[10px] md:focus-visible:outline-none md:focus-visible:ring-2 md:focus-visible:ring-zinc-900/30 md:dark:focus-visible:ring-zinc-300/30 ${
+								dictation.listening
+									? 'text-red-500 motion-safe:animate-pulse md:bg-red-500 md:text-white'
+									: 'text-zinc-600 dark:text-[#a0a2a8] md:bg-[#f0f0f0] md:text-zinc-600 md:hover:bg-black/10 md:dark:bg-[#202020] md:dark:text-[#f5f5f5] md:dark:hover:bg-white/15'
+							}`}
+						>
+							{dictation.listening ? (
+								<Square aria-hidden="true" className="h-[18px] w-[18px] fill-current md:h-4 md:w-4" />
+							) : (
+								<Mic aria-hidden="true" className="h-[18px] w-[18px] md:h-5 md:w-5" />
+							)}
+						</button>
 					)}
 				</div>
-				<textarea
-					ref={inputRef}
-					value={input}
-					rows={1}
-					onKeyDown={e => {
-						if (e.key === 'Escape') {
-							if (emojiOpen) setEmojiOpen(false)
-							else if (cannedOpen) setCannedOpen(false)
-							else if (replyTarget) setReplyTarget(null)
-							return
-						}
-						// Enter — отправить, Shift+Enter — новая строка; не мешаем IME-вводу
-						// (тот же приём, что в виджете, см. widget.js)
-						if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-							e.preventDefault()
-							sendMessage()
-						}
-					}}
-					onChange={e => {
-						setInput(e.target.value)
-						notifyTyping(e.target.value)
-					}}
-					onPaste={e => {
-						// скриншот/картинка из буфера обмена (Ctrl+V) — тот же путь, что
-						// и выбор файла через меню «⋮»; если в буфере не картинка, просто
-						// даём браузеру вставить текст как обычно
-						const file = Array.from(e.clipboardData.items)
-							.find(item => item.type.startsWith('image/'))
-							?.getAsFile()
-						if (!file) return
-						e.preventDefault()
-						handleFileSelect(file)
-					}}
-					placeholder={dictation.listening ? 'Говорите…' : 'Ответ…'}
-					aria-label="Сообщение"
-					className="box-border max-h-[120px] min-h-[46px] min-w-0 flex-1 resize-none overflow-y-auto rounded-[12px] border border-black/10 bg-white/70 px-4 py-2.5 text-[15px] leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-black/20 focus:ring-2 focus:ring-zinc-900/10 dark:border-[#2a2a2a] dark:bg-[#191919] dark:text-[#f5f5f5] dark:placeholder:text-[#a2a2a2] dark:focus:border-[#3a3a3a] dark:focus:ring-zinc-300/10"
-				/>
-				{dictation.supported && (
-					<button
-						type="button"
-						onClick={dictation.toggle}
-						aria-label={dictation.listening ? 'Остановить диктовку' : 'Надиктовать сообщение'}
-						aria-pressed={dictation.listening}
-						title="Голосовой ввод: речь распознаёт ваш браузер"
-						className={`flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:focus-visible:ring-zinc-300/30 ${
-							dictation.listening
-								? 'bg-red-500 text-white motion-safe:animate-pulse'
-								: 'bg-black/5 text-zinc-600 hover:bg-black/10 dark:bg-[#202020] dark:text-[#f5f5f5] dark:hover:bg-white/15'
-						}`}
-					>
-						{dictation.listening ? (
-							<Square aria-hidden="true" className="h-4 w-4 fill-current" />
-						) : (
-							<Mic aria-hidden="true" className="h-5 w-5" />
-						)}
-					</button>
-				)}
 				<button
 					type="submit"
 					disabled={(!input.trim() && !pendingAttachment) || uploadingAttachment}
 					aria-label="Отправить"
-					className="flex h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] border-0 bg-white text-[#17181c] shadow-sm transition-colors hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#f5f5f5] dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900"
+					className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-[#111] text-white shadow-sm transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#f5f5f5] dark:text-[#17181c] dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900 md:h-[42px] md:w-[42px] md:rounded-[12px]"
 				>
-					<Send aria-hidden="true" className="h-4 w-4" />
+					<ArrowUp aria-hidden="true" className="h-4 w-4 md:h-[18px] md:w-[18px]" />
 				</button>
 			</form>
 			{emojiOpen && <EmojiPicker onPick={insertEmoji} />}

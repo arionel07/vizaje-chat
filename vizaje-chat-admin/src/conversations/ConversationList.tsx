@@ -15,7 +15,6 @@ import {
 	Settings,
 	Sun,
 	Trash2,
-	User,
 	Volume2,
 	VolumeX,
 	X
@@ -34,7 +33,7 @@ import {
 	type Operator,
 	type Schedule
 } from '../lib/api'
-import { formatListTime, initials } from '../lib/format'
+import { channelInitials, formatListTime, initials } from '../lib/format'
 import { connectAdminWs } from '../lib/ws'
 import { InstagramIcon } from '../icons/InstagramIcon'
 import {
@@ -757,8 +756,8 @@ export function ConversationList({
 											: 'hover:bg-black/[0.04] dark:hover:bg-white/[0.05]'
 									}`}
 								>
-									<span className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-black/[0.08] text-zinc-700 dark:bg-white/[0.14] dark:text-white">
-										<User aria-hidden="true" className="h-[18px] w-[18px]" />
+									<span className="relative flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-black/[0.08] text-[11px] font-normal text-zinc-900 dark:bg-white/[0.14] dark:text-white">
+										{channelInitials(c.channel)}
 										{c.assigneeEmail && (
 											<span
 												title={`Назначена: ${c.assigneeEmail}`}

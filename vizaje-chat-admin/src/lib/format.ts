@@ -53,3 +53,15 @@ export function initials(email: string) {
 		parts.length >= 2 ? parts[0]![0] + parts[1]![0] : name.slice(0, 2)
 	return letters.toUpperCase()
 }
+
+// буквы канала в аватаре беседы (вместо иконки человечка) — как в макете Figma
+export function channelInitials(channel: 'widget' | 'telegram' | 'instagram') {
+	switch (channel) {
+		case 'telegram':
+			return 'TG'
+		case 'instagram':
+			return 'IG'
+		default:
+			return 'W'
+	}
+}
