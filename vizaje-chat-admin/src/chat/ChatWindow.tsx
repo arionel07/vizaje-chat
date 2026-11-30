@@ -44,6 +44,7 @@ import { API_URL } from '../lib/config'
 import { channelInitials, formatTime, initials } from '../lib/format'
 import { connectAdminWs, type AdminWs } from '../lib/ws'
 import { InstagramIcon } from '../icons/InstagramIcon'
+import { useLiquidMenu } from '../theme/useLiquidMenu'
 import { CannedResponsesPanel } from './CannedResponsesPanel'
 import { EmojiPicker } from './EmojiPicker'
 import { pushRecentEmoji } from './emoji-data'
@@ -165,20 +166,11 @@ export function ChatWindow({
 	const [emojiOpen, setEmojiOpen] = useState(false)
 	const [cannedOpen, setCannedOpen] = useState(false)
 	// доп. действия хедера — за одной кнопкой «⋮» (на телефоне и на ПК).
-	// headerMenuClosing — тот же приём «liquid glass», что и в меню «Ещё»
-	// ConversationList: меню остаётся в DOM ещё ANIMATION_MS после закрытия,
-	// чтобы доиграть анимацию морфа обратно в кнопку (см. animate-menu-liquid-out)
+	// Открытие/закрытие анимирует useLiquidMenu — та же пружинная liquid-glass
+	// анимация, что и в меню «Ещё» ConversationList (см. theme/liquidMenu.ts)
 	const [headerMenuOpen, setHeaderMenuOpen] = useState(false)
-	const [headerMenuClosing, setHeaderMenuClosing] = useState(false)
-	const closeHeaderMenuTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const closeHeaderMenu = useCallback(() => {
-		setHeaderMenuClosing(true)
-		closeHeaderMenuTimerRef.current = setTimeout(() => {
-			setHeaderMenuOpen(false)
-			setHeaderMenuClosing(false)
-		}, 180)
-	}, [])
-	useEffect(() => () => clearTimeout(closeHeaderMenuTimerRef.current), [])
+	const closeHeaderMenu = useCallback(() => setHeaderMenuOpen(false), [])
+	const headerMenu = useLiquidMenu(headerMenuOpen)
 	// id сообщения, у которого сейчас открыт пикер реакций (❤️ 👍 🔥 🙏), и
 	// координаты кнопки-триггера — пикер рендерится порталом в body (см. ниже),
 	// иначе его обрезает overflow-y-auto списка сообщений, если открыть рядом
@@ -870,29 +862,28 @@ export function ChatWindow({
 				</div>
 				{/* все доп. действия — в одном меню «⋮», без рамки-разделителя под хедером
 				    (см. Figma: «Conversation actions menu») */}
-				<div className="relative shrink-0">
+				<div ref={headerMenu.rootRef} className="relative shrink-0">
 					<button
+						ref={headerMenu.triggerRef}
 						type="button"
 						onClick={() => (headerMenuOpen ? closeHeaderMenu() : setHeaderMenuOpen(true))}
 						aria-label="Действия с беседой"
-						aria-expanded={headerMenuOpen && !headerMenuClosing}
+						aria-expanded={headerMenuOpen}
 						className={`relative z-50 flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-xl text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 dark:text-[#f5f5f5] dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
-							headerMenuOpen && !headerMenuClosing ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
+							headerMenuOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#202020]'
 						}`}
 					>
 						<MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
 					</button>
-					{headerMenuOpen && (
+					{headerMenu.mounted && (
 						<>
 							<div
 								className="fixed inset-0 z-40"
 								onClick={() => closeHeaderMenu()}
 							/>
 							<div
-								style={{ transformOrigin: 'top right' }}
-								className={`absolute right-0 top-12 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
-									headerMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
-								}`}
+								ref={headerMenu.panelRef}
+								className="absolute right-0 top-12 z-50 w-56 rounded-xl border border-zinc-200 bg-white p-2 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
 							>
 								<button
 									type="button"

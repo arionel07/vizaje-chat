@@ -47,6 +47,7 @@ import { isSoundMuted, setSoundMuted } from '../notifications/alerts'
 import { isWithinSchedule } from '../notifications/schedule'
 import { ensureWebPushSubscription } from '../notifications/webpush'
 import { ProductSearch } from '../products/ProductSearch'
+import { useLiquidMenu } from '../theme/useLiquidMenu'
 import { useTheme } from '../theme/useTheme'
 
 const NOTIFICATION_TEXT_LIMIT = 200
@@ -216,20 +217,12 @@ export function ConversationList({
 }) {
 	// звук/тема/прототип нового вида — под одной кнопкой «Ещё» в шапке (не 6
 	// отдельных иконок подряд), по образцу «⋮»-меню в ChatWindow на телефоне.
-	// moreMenuClosing — отдельно от moreMenuOpen: чтобы доиграть анимацию
-	// закрытия (liquid-glass морф обратно в кнопку), меню остаётся в DOM ещё
-	// ANIMATION_MS после закрытия, с классом .animate-menu-liquid-out
+	// Открытие/закрытие анимирует useLiquidMenu — панель тянется из кнопки
+	// пружинным liquid-glass морфом (см. theme/liquidMenu.ts), а не просто
+	// фейдится; mounted остаётся true, пока не доиграет анимация закрытия
 	const [moreMenuOpen, setMoreMenuOpen] = useState(false)
-	const [moreMenuClosing, setMoreMenuClosing] = useState(false)
-	const closeMoreMenuTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	const closeMoreMenu = useCallback(() => {
-		setMoreMenuClosing(true)
-		closeMoreMenuTimerRef.current = setTimeout(() => {
-			setMoreMenuOpen(false)
-			setMoreMenuClosing(false)
-		}, 180)
-	}, [])
-	useEffect(() => () => clearTimeout(closeMoreMenuTimerRef.current), [])
+	const closeMoreMenu = useCallback(() => setMoreMenuOpen(false), [])
+	const moreMenu = useLiquidMenu(moreMenuOpen)
 	const [soundMuted, setSoundMutedState] = useState(isSoundMuted)
 	const { theme, toggle: toggleTheme } = useTheme()
 	const [conversations, setConversations] = useState<Conversation[]>([])
@@ -507,29 +500,27 @@ export function ConversationList({
 				<div className="flex shrink-0 items-center gap-[7px]">
 					{/* звук/аналитика/настройки/выход — одна кнопка «Ещё», как «⋮»-меню
 					    в ChatWindow на телефоне (тот же приём: fixed-оверлей закрывает по клику вне) */}
-					<div className="relative shrink-0">
+					<div ref={moreMenu.rootRef} className="relative shrink-0">
 						<button
+							ref={moreMenu.triggerRef}
 							type="button"
 							onClick={() => (moreMenuOpen ? closeMoreMenu() : setMoreMenuOpen(true))}
 							aria-label="Ещё"
-							aria-expanded={moreMenuOpen && !moreMenuClosing}
+							aria-expanded={moreMenuOpen}
 							title="Ещё"
 							className={`relative z-50 flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-700 transition-colors hover:bg-black/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:h-[34px] md:w-[34px] dark:text-zinc-200 dark:hover:bg-white/10 dark:focus-visible:ring-zinc-300/30 ${
-								moreMenuOpen && !moreMenuClosing
-									? 'bg-black/10 dark:bg-white/15'
-									: 'bg-black/5 dark:bg-[#262626]'
+								moreMenuOpen ? 'bg-black/10 dark:bg-white/15' : 'bg-black/5 dark:bg-[#262626]'
 							}`}
 						>
 							<MoreVertical aria-hidden="true" className="h-[18px] w-[18px]" />
 						</button>
-						{moreMenuOpen && (
+						{moreMenu.mounted && (
 							<>
 								<div className="fixed inset-0 z-40" onClick={closeMoreMenu} />
 								<div
-									style={{ transformOrigin: 'top right' }}
-									className={`absolute right-0 top-12 z-50 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900 ${
-										moreMenuClosing ? 'animate-menu-liquid-out' : 'animate-menu-liquid-in'
-									}`}>
+									ref={moreMenu.panelRef}
+									className="absolute right-0 top-12 z-50 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
+								>
 									<button
 										type="button"
 										onClick={() => {
