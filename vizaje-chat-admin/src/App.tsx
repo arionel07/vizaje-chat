@@ -116,12 +116,12 @@ function App() {
 			    панели, а не следующим flex-соседом — иначе в момент размонтирования
 			    панели кнопка «прыгала» бы с её правого края на левый */}
 			<div
-				className={`relative shrink-0 md:flex md:w-auto md:self-start ${showMain ? 'hidden' : 'flex w-full'}`}
+				className={`relative h-full shrink-0 md:flex md:w-auto ${showMain ? 'hidden' : 'flex w-full'}`}
 			>
 				{(!sidebarCollapsed || sidebarTransitioning) && (
 					<aside
 						style={{ transformOrigin: 'top left' }}
-						className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} w-full md:flex md:w-[360px] ${
+						className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} h-full w-full md:flex md:w-[360px] ${
 							sidebarTransitioning
 								? sidebarCollapsed
 									? 'md:animate-menu-liquid-out'
