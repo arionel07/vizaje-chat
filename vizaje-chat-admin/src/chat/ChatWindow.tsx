@@ -1292,15 +1292,15 @@ export function ChatWindow({
 							)}
 						</button>
 					)}
+					<button
+						type="submit"
+						disabled={(!input.trim() && !pendingAttachment) || uploadingAttachment}
+						aria-label="Отправить"
+						className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-[#111] text-white shadow-sm transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#f5f5f5] dark:text-[#17181c] dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900 md:h-[42px] md:w-[42px] md:rounded-[12px]"
+					>
+						<ArrowUp aria-hidden="true" className="h-[18px] w-[18px]" />
+					</button>
 				</div>
-				<button
-					type="submit"
-					disabled={(!input.trim() && !pendingAttachment) || uploadingAttachment}
-					aria-label="Отправить"
-					className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-[14px] border-0 bg-[#111] text-white shadow-sm transition-colors hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-[#f5f5f5] dark:text-[#17181c] dark:hover:bg-zinc-200 dark:focus-visible:ring-white/60 dark:focus-visible:ring-offset-zinc-900 md:h-[42px] md:w-[42px] md:rounded-[12px]"
-				>
-					<ArrowUp aria-hidden="true" className="h-4 w-4 md:h-[18px] md:w-[18px]" />
-				</button>
 			</form>
 			{emojiOpen && <EmojiPicker onPick={insertEmoji} />}
 			{cannedOpen && (
