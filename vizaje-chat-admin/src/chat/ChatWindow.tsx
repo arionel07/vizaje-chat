@@ -1232,7 +1232,9 @@ export function ChatWindow({
 				    внутри общей полупрозрачной капсулы. На ПК md:contents убирает эту
 				    обёртку из потока — те же кнопки становятся обычными соседями формы,
 				    каждая в своём квадрате с фоном (как было и как в десктопном макете) */}
-				<div className="flex min-w-0 flex-1 items-center gap-2 rounded-[29px] border border-[rgba(218,218,221,0.72)] bg-[rgba(255,255,255,0.76)] px-3 dark:border-[rgba(255,255,255,0.2)] dark:bg-[rgba(17,19,24,0.78)] md:contents">
+				{/* лёгкий пружинный отклик на фокус поля ответа — та же пластика, что
+				    и у liquid-glass морфа меню, но мягче (просто масштаб, без формы) */}
+				<div className="flex min-w-0 flex-1 origin-center items-center gap-2 rounded-[29px] border border-[rgba(218,218,221,0.72)] bg-[rgba(255,255,255,0.76)] px-3 transition-transform duration-200 ease-out focus-within:scale-[1.015] dark:border-[rgba(255,255,255,0.2)] dark:bg-[rgba(17,19,24,0.78)] md:contents">
 					<button
 						type="button"
 						onClick={() => {
@@ -1292,7 +1294,7 @@ export function ChatWindow({
 						}}
 						placeholder={dictation.listening ? 'Говорите…' : 'Ответ…'}
 						aria-label="Сообщение"
-						className="box-border max-h-[120px] min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent py-[18px] text-[15px] leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-500 dark:text-[#f5f5f5] dark:placeholder:text-[#a0a2a8] md:min-h-[46px] md:rounded-[12px] md:border md:border-[#e6e6e6] md:bg-white md:px-4 md:py-2.5 md:placeholder:text-zinc-400 md:focus:border-black/20 md:focus:ring-2 md:focus:ring-zinc-900/10 md:dark:border-[#2a2a2a] md:dark:bg-[#191919] md:dark:placeholder:text-[#a2a2a2] md:dark:focus:border-[#3a3a3a] md:dark:focus:ring-zinc-300/10"
+						className="box-border max-h-[120px] min-h-[24px] min-w-0 flex-1 origin-center resize-none overflow-y-auto border-0 bg-transparent py-[18px] text-[15px] leading-6 text-zinc-900 outline-none transition-colors placeholder:text-zinc-500 dark:text-[#f5f5f5] dark:placeholder:text-[#a0a2a8] md:min-h-[46px] md:rounded-[12px] md:border md:border-[#e6e6e6] md:bg-white md:px-4 md:py-2.5 md:placeholder:text-zinc-400 md:transition-transform md:duration-200 md:ease-out md:focus:scale-[1.015] md:focus:border-black/20 md:focus:ring-2 md:focus:ring-zinc-900/10 md:dark:border-[#2a2a2a] md:dark:bg-[#191919] md:dark:placeholder:text-[#a2a2a2] md:dark:focus:border-[#3a3a3a] md:dark:focus:ring-zinc-300/10"
 					/>
 					{dictation.supported && (
 						<button
