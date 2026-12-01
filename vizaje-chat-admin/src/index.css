@@ -20,15 +20,57 @@
   color-scheme: dark;
 }
 
+/* плавный переход между темами: цвета/фон/рамки у всего интерфейса, а не
+   мгновенный скачок при клике на переключатель. background-image (градиент
+   ниже) сам не анимируется в CSS — поэтому у body две наложенные друг на
+   друга градиентные подложки (::before/::after), и переключение темы — это
+   кроссфейд их opacity, а не смена самого градиента */
+@media not (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition:
+      background-color 0.25s ease,
+      border-color 0.25s ease,
+      color 0.25s ease,
+      fill 0.25s ease,
+      stroke 0.25s ease;
+  }
+}
+
 /* градиент фона — из макета Figma (нода 21:102 light / 21:219 dark), горизонтальный */
 @layer base {
   body {
-    background-image: linear-gradient(to right, #eef3f7, #f4f5f6 56%, #f5f1e8);
-    background-attachment: fixed;
+    position: relative;
     @apply text-zinc-900;
   }
   html.dark body {
-    background-image: linear-gradient(to right, #17284c, #394a75 56%, #74798b);
     @apply text-zinc-100;
+  }
+  body::before,
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    transition: opacity 0.4s ease;
+  }
+  body::before {
+    background-image: linear-gradient(to right, #eef3f7, #f4f5f6 56%, #f5f1e8);
+    opacity: 1;
+  }
+  body::after {
+    background-image: linear-gradient(to right, #17284c, #394a75 56%, #74798b);
+    opacity: 0;
+  }
+  html.dark body::before {
+    opacity: 0;
+  }
+  html.dark body::after {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body::before,
+    body::after {
+      transition: none;
+    }
   }
 }
