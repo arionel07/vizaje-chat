@@ -1099,7 +1099,9 @@ export function ChatWindow({
 									className={`mt-0.5 flex items-center gap-1 px-1 text-[11px] ${
 										m.failed
 											? 'text-red-600 dark:text-red-400'
-											: 'text-zinc-400 dark:text-zinc-500'
+											: // время лежит на градиентном фоне страницы, не на пузыре — zinc-500
+												// на тёмном градиенте сливался с фоном почти до нечитаемости
+												'text-zinc-400 dark:text-zinc-300'
 									}`}
 								>
 									{m.sender === 'bot' && (
