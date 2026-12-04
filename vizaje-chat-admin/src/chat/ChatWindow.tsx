@@ -48,6 +48,7 @@ import { InstagramIcon } from '../icons/InstagramIcon'
 import { useLiquidMenu } from '../theme/useLiquidMenu'
 import { CannedResponsesPanel } from './CannedResponsesPanel'
 import { EmojiPicker } from './EmojiPicker'
+import { LinkedText } from './LinkedText'
 import { pushRecentEmoji } from './emoji-data'
 import { TypingDots } from './TypingDots'
 import { useDictation } from './useDictation'
@@ -1094,7 +1095,7 @@ export function ChatWindow({
 											className={`block max-h-56 max-w-56 cursor-zoom-in rounded-xl object-cover ${m.text ? 'mb-1.5' : ''}`}
 										/>
 									)}
-									{m.text}
+									<LinkedText text={m.text} />
 								</div>
 								{groupReactions(m.reactions, meId).length > 0 && (
 									<div
@@ -1435,7 +1436,7 @@ export function ChatWindow({
 									className={`block max-h-56 max-w-56 rounded-xl object-cover ${actionMenuData.message.text ? 'mb-1.5' : ''}`}
 								/>
 							)}
-							{actionMenuData.message.text}
+							<LinkedText text={actionMenuData.message.text} />
 						</div>
 						<div
 							ref={actionMenuLiquid.panelRef}
