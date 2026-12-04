@@ -4,6 +4,7 @@ import {
 	Check,
 	ChevronDown,
 	ChevronLeft,
+	Copy,
 	Download,
 	Lock,
 	MessageSquareText,
@@ -100,6 +101,31 @@ function groupReactions(reactions: MessageReaction[] | undefined, meId: number |
 
 const authorLabel = (sender: string) =>
 	sender === 'admin' ? 'Вы' : sender === 'bot' ? 'Бот' : 'Посетитель'
+
+// тот же приём, что и копирование ссылки в ProductSearch.tsx: Clipboard API,
+// а без него (или без разрешения) — запасной вариант через скрытый textarea
+async function copyToClipboard(text: string) {
+	if (navigator.clipboard?.writeText) {
+		try {
+			await navigator.clipboard.writeText(text)
+			return
+		} catch {
+			// падаем в запасной вариант ниже
+		}
+	}
+	const ta = document.createElement('textarea')
+	ta.value = text
+	ta.style.position = 'fixed'
+	ta.style.opacity = '0'
+	document.body.appendChild(ta)
+	ta.select()
+	try {
+		document.execCommand('copy')
+	} catch {
+		// нечем скопировать — молча не делаем ничего
+	}
+	ta.remove()
+}
 
 // общие классы пузыря сообщения — используются и в самом списке, и в чётком
 // клоне сообщения, который рисуется поверх меню «Ответить»/«Реакция» (см. ниже)
@@ -1433,6 +1459,22 @@ export function ChatWindow({
 								Ответить
 								<Reply aria-hidden="true" className="h-[18px] w-[18px]" />
 							</button>
+							{actionMenuData.message.text && (
+								<>
+									<div className="my-1 h-px bg-[rgba(23,24,28,0.08)] dark:bg-white/10" />
+									<button
+										type="button"
+										onClick={() => {
+											copyToClipboard(actionMenuData.message.text)
+											setActionMenuOpen(false)
+										}}
+										className="flex h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 text-left text-base text-[#17181c] hover:bg-black/5 dark:text-[#f5f5f5] dark:hover:bg-white/10"
+									>
+										Копировать
+										<Copy aria-hidden="true" className="h-[18px] w-[18px]" />
+									</button>
+								</>
+							)}
 							<div className="my-1 h-px bg-[rgba(23,24,28,0.08)] dark:bg-white/10" />
 							<button
 								type="button"
