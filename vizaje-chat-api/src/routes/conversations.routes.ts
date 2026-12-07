@@ -1,5 +1,6 @@
 import { Elysia, t } from 'elysia'
 import { verifyToken } from '../auth/guard'
+import { SILENT_READ_EMAILS } from '../config'
 import { publishToAdmins, publishToConversation } from '../chat/events'
 import {
 	deleteConversation,
@@ -68,6 +69,12 @@ export const conversationsRoutes = new Elysia()
 		if (!admin) {
 			set.status = 401
 			return { error: 'Unauthorized' }
+		}
+		// «тихий» наблюдатель (см. SILENT_READ_EMAILS) — просматривает беседу,
+		// не трогая общую отметку «прочитано»: иначе оператор, который ещё не
+		// ответил, решит, что беседу уже забрали
+		if (SILENT_READ_EMAILS.includes(admin.email.toLowerCase())) {
+			return { ok: true }
 		}
 		const conversationId = Number(params.id)
 		const at = await markConversationRead(conversationId)

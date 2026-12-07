@@ -25,6 +25,16 @@ export const TRUST_PROXY = process.env.TRUST_PROXY === 'true'
 // порт HTTP/WS сервера
 export const PORT = Number(process.env.PORT ?? 3001)
 
+// email'ы операторов, у которых открытие беседы НЕ отмечает её прочитанной
+// (adminLastReadAt общий на беседу, не per-оператор — см. markConversationRead
+// в chat/service.ts) — нужно, чтобы кто-то мог проверить беседу на жалобы/
+// юридические вопросы, не затерев непрочитанное для оператора, который
+// ещё не ответил (иначе тот решит, что беседу уже «забрали»)
+export const SILENT_READ_EMAILS = (process.env.SILENT_READ_EMAILS ?? '')
+	.split(',')
+	.map(e => e.trim().toLowerCase())
+	.filter(Boolean)
+
 // Telegram-бот — опциональный канал; без токена /telegram/webhook просто
 // не сможет ничего отправить обратно (входящие всё равно примет и сохранит)
 export const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || null
