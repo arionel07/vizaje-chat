@@ -1,5 +1,5 @@
 import { ChevronRight, MessageSquareText } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { LoginForm } from './auth/LoginForm'
 import { ChatWindow } from './chat/ChatWindow'
 import { ConversationList } from './conversations/ConversationList'
@@ -12,6 +12,7 @@ import {
 	type Operator
 } from './lib/api'
 import { SettingsPanel } from './settings/SettingsPanel'
+import { useLiquidMenu } from './theme/useLiquidMenu'
 
 // recharts тяжёлый — не тянем его в общий бандл тем, кто аналитику не открывает
 const AnalyticsPage = lazy(() =>
@@ -46,16 +47,13 @@ function App() {
 			return false
 		}
 	})
-	// sidebarTransitioning — тот же приём «liquid glass», что и у меню «Ещё»:
-	// на время анимации (см. animate-menu-liquid-in/out) рендерим одновременно
-	// и панель, и круглую кнопку, чтобы одна доигрывала переход «в», другая — «из»
-	const [sidebarTransitioning, setSidebarTransitioning] = useState(false)
-	const sidebarTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-	useEffect(() => () => clearTimeout(sidebarTransitionTimerRef.current), [])
+	// сайдбар — тот же liquid-морф, что и у меню: триггером служит круглая кнопка
+	// «развернуть» в левом верхнем углу, панель вытягивается из неё и втягивается
+	// обратно. expand: false — триггер лежит внутри панели, а сама панель остаётся
+	// в потоке как есть (без растягивания и абсолютного позиционирования)
+	const sidebarOpen = !sidebarCollapsed
+	const sidebar = useLiquidMenu(sidebarOpen, { expand: false, content: 'fade' })
 	function toggleSidebar() {
-		setSidebarTransitioning(true)
-		clearTimeout(sidebarTransitionTimerRef.current)
-		sidebarTransitionTimerRef.current = setTimeout(() => setSidebarTransitioning(false), 180)
 		setSidebarCollapsed(prev => {
 			const next = !prev
 			try {
@@ -112,61 +110,59 @@ function App() {
 	return (
 		<div className="flex h-dvh md:gap-4 md:p-6">
 			{/* relative-обёртка держит панель и кнопку в одной точке привязки (top left):
-			    во время перехода круглая кнопка позиционируется absolute поверх места
-			    панели, а не следующим flex-соседом — иначе в момент размонтирования
-			    панели кнопка «прыгала» бы с её правого края на левый */}
+			    круглая кнопка всегда absolute поверх угла панели, а не flex-соседом.
+			    md:min-w-11 — место под неё, когда панель свёрнута. Панель на телефоне
+			    показывается всегда (md:hidden только на ПК, когда она свёрнута) */}
 			<div
-				className={`relative h-full shrink-0 md:flex md:w-auto ${showMain ? 'hidden' : 'flex w-full'}`}
+				ref={sidebar.rootRef}
+				className={`relative h-full shrink-0 md:flex md:w-auto md:min-w-11 ${showMain ? 'hidden' : 'flex w-full'}`}
 			>
-				{(!sidebarCollapsed || sidebarTransitioning) && (
-					<aside
-						style={{ transformOrigin: 'top left' }}
-						className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} h-full w-full md:flex md:w-[360px] ${
-							sidebarTransitioning
-								? sidebarCollapsed
-									? 'md:animate-menu-liquid-out'
-									: 'md:animate-menu-liquid-in'
-								: ''
-						}`}
-					>
-						<ConversationList
-							token={token}
-							onSelect={c => {
-								setScreen('chat')
-								setSelected(c)
-							}}
-							onSync={syncSelected}
-							selectedId={selected?.id ?? null}
-							refreshKey={refreshKey}
-							onLogout={logout}
-							onOpenSettings={() => {
-								setSelected(null)
-								setScreen('settings')
-							}}
-							onOpenAnalytics={() => {
-								setSelected(null)
-								setScreen('analytics')
-							}}
-							operators={operators}
-							onCollapseSidebar={toggleSidebar}
-						/>
-					</aside>
-				)}
-				{(sidebarCollapsed || sidebarTransitioning) && (
-					<button
-						type="button"
-						onClick={toggleSidebar}
-						aria-label="Показать список бесед"
-						title="Показать список бесед"
-						className={`hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-700 shadow-sm transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30 ${
-							sidebarTransitioning
-								? `md:absolute md:left-0 md:top-0 ${sidebarCollapsed ? 'md:animate-menu-liquid-in' : 'md:animate-menu-liquid-out'}`
-								: ''
-						}`}
-					>
-						<ChevronRight aria-hidden="true" className="h-5 w-5" />
-					</button>
-				)}
+				<aside
+					ref={sidebar.panelRef}
+					className={`${sidebarPanelClass} ${showMain ? 'hidden' : 'flex'} h-full w-full md:w-[360px] ${
+						sidebar.mounted ? 'md:flex' : 'md:hidden'
+					}`}
+				>
+					<ConversationList
+						token={token}
+						onSelect={c => {
+							setScreen('chat')
+							setSelected(c)
+						}}
+						onSync={syncSelected}
+						selectedId={selected?.id ?? null}
+						refreshKey={refreshKey}
+						onLogout={logout}
+						onOpenSettings={() => {
+							setSelected(null)
+							setScreen('settings')
+						}}
+						onOpenAnalytics={() => {
+							setSelected(null)
+							setScreen('analytics')
+						}}
+						operators={operators}
+						onCollapseSidebar={toggleSidebar}
+					/>
+				</aside>
+				{/* пока панель развёрнута — кнопка прозрачна и не ловит клики (панель
+				    лежит поверх её места); на закрытии плавно проявляется, пока панель
+				    втягивается в неё. absolute на всех ширинах: контроллер не должен
+				    видеть position: static и переопределять его инлайн */}
+				<button
+					ref={sidebar.triggerRef}
+					type="button"
+					onClick={toggleSidebar}
+					tabIndex={sidebarOpen ? -1 : 0}
+					aria-hidden={sidebarOpen}
+					aria-label="Показать список бесед"
+					title="Показать список бесед"
+					className={`absolute left-0 top-0 hidden h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-white text-zinc-700 shadow-sm transition-[background-color,opacity] hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900/30 md:flex dark:bg-[#262626] dark:text-zinc-200 dark:hover:bg-[#2e2e2e] dark:focus-visible:ring-zinc-300/30 ${
+						sidebarOpen ? 'pointer-events-none opacity-0 duration-150' : 'opacity-100 duration-300'
+					}`}
+				>
+					<ChevronRight aria-hidden="true" className="h-5 w-5" />
+				</button>
 			</div>
 			<main className={`${chatPanelClass} ${showMain ? 'flex' : 'hidden md:flex'} flex-1`}>
 				{screen === 'settings' ? (

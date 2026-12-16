@@ -1,25 +1,42 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { animateLiquidMenu } from './liquidMenu'
+import { createLiquidMenu, type LiquidContentMode, type LiquidMenuController } from './liquidMenu'
 
 // Привязывает пружинный liquid-glass морф (см. liquidMenu.ts) к открытию/
-// закрытию выпадающего меню. Заменяет связку «open + closing + setTimeout»:
-// здесь mounted — когда панель вообще есть в DOM, open — чего хотим добиться
-// (т.е. рендерить панель, пока mounted, и передавать сюда свой open как есть).
-export function useLiquidMenu(open: boolean) {
+// закрытию панели. mounted — панель вообще есть в DOM (рендерить её, пока
+// mounted, и передавать сюда свой open как есть); open — чего хотим добиться.
+// Контроллер один на всё время, пока панель смонтирована: так пружины и их
+// скорость сохраняются, и закрытие посреди открытия (и наоборот) продолжает
+// движение, а не начинает с нуля.
+export function useLiquidMenu(
+	open: boolean,
+	options: { expand?: boolean; content?: LiquidContentMode } = {}
+) {
+	const { expand = true, content = 'stagger' } = options
 	const rootRef = useRef<HTMLDivElement | null>(null)
-	// триггер обычно кнопка, но для меню «Ответить»/«Реакция» это чёткий
-	// клон сообщения (div) — отсюда и вытягивается панель, см. ChatWindow.
+	// триггер и панель — не всегда <button>/<div> (клон сообщения, <aside> сайдбара).
 	// Коллбэк-реф вместо RefObject — иначе TS не даёт присвоить один и тот же
-	// ref и <button>, и <div> (инвариантность RefObject<T>)
+	// ref элементам разных типов (инвариантность RefObject<T>)
 	const triggerElRef = useRef<HTMLElement | null>(null)
 	const triggerRef = useCallback((node: HTMLElement | null) => {
 		triggerElRef.current = node
 	}, [])
-	const panelRef = useRef<HTMLDivElement | null>(null)
+	const panelElRef = useRef<HTMLElement | null>(null)
+	const panelRef = useCallback((node: HTMLElement | null) => {
+		panelElRef.current = node
+	}, [])
 	const [mounted, setMounted] = useState(open)
-	const cancelRef = useRef<{ cancel: () => void } | null>(null)
+	const controllerRef = useRef<LiquidMenuController | null>(null)
+	const elementsRef = useRef<{ root: HTMLElement; trigger: HTMLElement; panel: HTMLElement } | null>(null)
+	// open менялся после первого рендера — отличает «открыто с самого начала»
+	// (сайдбар при загрузке — без анимации) от настоящего открытия
+	const previousOpenRef = useRef(open)
+	const changedRef = useRef(false)
 
 	useEffect(() => {
+		if (previousOpenRef.current !== open) {
+			previousOpenRef.current = open
+			changedRef.current = true
+		}
 		if (open) setMounted(true)
 	}, [open])
 
@@ -27,21 +44,52 @@ export function useLiquidMenu(open: boolean) {
 		if (!mounted) return
 		const root = rootRef.current
 		const trigger = triggerElRef.current
-		const panel = panelRef.current
+		const panel = panelElRef.current
 		if (!root || !trigger || !panel) return
-		cancelRef.current?.cancel()
-		cancelRef.current = animateLiquidMenu({
-			root,
-			trigger,
-			panel,
-			opening: open,
-			onSettle: (opening) => {
-				if (!opening) setMounted(false)
+
+		let controller = controllerRef.current
+		// элементы подменились (например, разлогинились и вошли снова — разметка
+		// пересоздана): старый контроллер держит уже мёртвые узлы
+		const elements = elementsRef.current
+		if (controller && (elements?.root !== root || elements.trigger !== trigger || elements.panel !== panel)) {
+			controller.destroy()
+			controller = null
+			controllerRef.current = null
+		}
+		if (!controller) {
+			elementsRef.current = { root, trigger, panel }
+			controller = createLiquidMenu({
+				root,
+				trigger,
+				panel,
+				expand,
+				content,
+				onClosed: () => setMounted(false)
+			})
+			controllerRef.current = controller
+			if (open && !changedRef.current) {
+				controller.settleOpen()
+				return
 			}
-		})
-		return () => cancelRef.current?.cancel()
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [open, mounted])
+		}
+		if (open) controller.open()
+		else controller.close()
+	}, [open, mounted, expand, content])
+
+	// панель размонтирована — контроллер больше не нужен
+	useLayoutEffect(() => {
+		if (mounted) return
+		controllerRef.current?.destroy()
+		controllerRef.current = null
+	}, [mounted])
+
+	useLayoutEffect(
+		() => () => {
+			controllerRef.current?.destroy()
+			controllerRef.current = null
+		},
+		[]
+	)
 
 	return { rootRef, triggerRef, panelRef, mounted }
 }

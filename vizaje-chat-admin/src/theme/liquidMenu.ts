@@ -1,13 +1,18 @@
-// «Liquid glass»-морф выпадающего меню: панель не просто фейдится, а
-// буквально вытягивается из кнопки-триггера по пружинной физике и плавному
-// slurp-слиянию (как в an account-menu на https://www.details.so/vault/liquid-glass),
-// затем отпускается и укладывается в свою обычную форму. Математика формы —
-// то же сведение расстояний (SDF rounded-rect + smooth-min) и трассировка
-// контура, что в оригинале; здесь нет WebGL-рендера фотографии позади (у нас
-// нет фонового фото, которое нужно гнуть) — только форма панели как
-// clip-path, этого достаточно для стеклянных карточек на сплошном/блюр-фоне.
-
-export type Rect = { left: number; top: number; width: number; height: number }
+// «Liquid glass»-морф панели: панель не просто фейдится, а вытягивается из
+// триггера по пружинной физике и плавному слиянию (SDF rounded-rect +
+// smooth-min, трассировка контура), затем укладывается в свою форму; на
+// закрытии — тем же путём обратно в триггер. Это порт «Liquid UI 2.0»:
+//  - один долгоживущий контроллер на панель — пружины и их скорость
+//    сохраняются, поэтому разворот на лету (закрыли, пока ещё открывалось)
+//    продолжает движение, а не прыгает в начало;
+//  - триггер всегда рисуется ВЫШЕ панели, так что содержимое панели не
+//    просвечивает поверх кнопки в начале открытия и в конце закрытия;
+//  - пункты панели появляются и уходят по очереди (stagger), а не обрезаются
+//    контуром; контур панели обводится SVG-линией, чтобы рамка не «пропадала»
+//    на время морфа;
+//  - prefers-reduced-motion — сразу в конечную форму.
+// Фона с фотографией, который гнули бы в оригинале, у нас нет — форма панели
+// применяется как clip-path к самой стеклянной карточке.
 
 type RoundRect = {
 	cx: number
@@ -17,7 +22,10 @@ type RoundRect = {
 	r: number
 }
 
+type Point = { x: number; y: number }
+
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
+const format = (value: number) => Number(value.toFixed(2))
 
 function sdRoundRect(px: number, py: number, box: RoundRect): number {
 	const w = Math.max(0.01, box.hw)
@@ -25,10 +33,7 @@ function sdRoundRect(px: number, py: number, box: RoundRect): number {
 	const r = clamp(box.r, 0, Math.min(w, h))
 	const qx = Math.abs(px - box.cx) - w + r
 	const qy = Math.abs(py - box.cy) - h + r
-	const ox = Math.max(qx, 0)
-	const oy = Math.max(qy, 0)
-	const corner = ox > 0 || oy > 0 ? Math.hypot(ox, oy) : 0
-	return corner + Math.min(Math.max(qx, qy), 0) - r
+	return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r
 }
 
 function smin(a: number, b: number, k: number): number {
@@ -42,13 +47,16 @@ const MAX_FRAME_DT = 1 / 30
 const WALK_STEP = 4
 const MAX_WALK_STEPS = 900
 const PATH_POINTS = 96
+const BLOB_PADDING = 32
 
-type Point = { x: number; y: number }
-
-// Идёт по нулевому контуру поля из затравки вправо; то же, чем в оригинале
-// обводят маску — без этого трассировка пришлось бы заменять на marching
-// squares, что менее гладко на малых панелях.
-function traceOutline(field: (x: number, y: number) => number, seedX: number, seedY: number, maxRay: number): Point[] {
+// Идёт по нулевому контуру поля из затравки вправо, затем сглаживает и
+// прореживает точки.
+function traceOutline(
+	field: (x: number, y: number) => number,
+	seedX: number,
+	seedY: number,
+	maxRay: number
+): Point[] {
 	function project(x: number, y: number) {
 		for (let i = 0; i < 3; i += 1) {
 			const distance = field(x, y)
@@ -122,11 +130,9 @@ function traceOutline(field: (x: number, y: number) => number, seedX: number, se
 	return decimated
 }
 
-const format = (value: number) => Number(value.toFixed(2))
-
 function buildPath(points: Point[], dx: number, dy: number): string {
 	const length = points.length
-	if (!length) return ""
+	if (!length) return ''
 	let path = `M ${format(points[0]!.x + dx)} ${format(points[0]!.y + dy)}`
 
 	for (let index = 0; index < length; index += 1) {
@@ -144,16 +150,8 @@ function buildPath(points: Point[], dx: number, dy: number): string {
 	return `${path} Z`
 }
 
-function holds(field: (x: number, y: number) => number, from: RoundRect, to: RoundRect): boolean {
-	for (let i = 0; i <= 16; i += 1) {
-		const k = i / 16
-		if (field(from.cx + (to.cx - from.cx) * k, from.cy + (to.cy - from.cy) * k) >= 0) return false
-	}
-	return true
-}
-
 type SpringSpec = { k: number; c: number; dist: number; speed: number }
-type SpringKey = "cx" | "cy" | "hw" | "hh" | "r" | "shape"
+type SpringKey = 'cx' | 'cy' | 'hw' | 'hh' | 'r' | 'shape'
 
 const rectSpring = (k: number, c: number): SpringSpec => ({ k, c, dist: 0.1, speed: 1 })
 const unitSpring = (k: number, c: number): SpringSpec => ({ k, c, dist: 0.002, speed: 0.02 })
@@ -166,33 +164,49 @@ const SPRINGS: Record<SpringKey, SpringSpec> = {
 	r: rectSpring(400, 28),
 	shape: unitSpring(160, 25)
 }
+const SPRING_KEYS = Object.keys(SPRINGS) as SpringKey[]
 
 function createSprings() {
 	const value: Record<SpringKey, number> = { cx: 0, cy: 0, hw: 0, hh: 0, r: 0, shape: 0 }
-	const velocity: Record<SpringKey, number> = { cx: 0, cy: 0, hw: 0, hh: 0, r: 0, shape: 0 }
+	const velocity: Record<SpringKey, number> = { ...value }
 	const target: Record<SpringKey, number> = { ...value }
-	const keys = Object.keys(SPRINGS) as SpringKey[]
 
 	return {
 		value,
 		set(next: Partial<Record<SpringKey, number>>) {
-			for (const key of keys) if (next[key] !== undefined) target[key] = next[key]!
+			for (const key of SPRING_KEYS) if (next[key] !== undefined) target[key] = next[key]!
+		},
+		// мгновенно в форму rect (значения, цели и скорости) — старт анимации с покоя
+		snapTo(rect: RoundRect, shape: number) {
+			const next: Record<SpringKey, number> = {
+				cx: rect.cx,
+				cy: rect.cy,
+				hw: rect.hw,
+				hh: rect.hh,
+				r: rect.r,
+				shape
+			}
+			for (const key of SPRING_KEYS) {
+				value[key] = next[key]
+				target[key] = next[key]
+				velocity[key] = 0
+			}
 		},
 		snap() {
-			for (const key of keys) {
+			for (const key of SPRING_KEYS) {
 				value[key] = target[key]
 				velocity[key] = 0
 			}
 		},
 		step(h: number) {
-			for (const key of keys) {
+			for (const key of SPRING_KEYS) {
 				const spec = SPRINGS[key]
 				velocity[key] += (spec.k * (target[key] - value[key]) - spec.c * velocity[key]) * h
 				value[key] += velocity[key] * h
 			}
 		},
 		atRest() {
-			return keys.every((key) => {
+			return SPRING_KEYS.every(key => {
 				const spec = SPRINGS[key]
 				return Math.abs(target[key] - value[key]) < spec.dist && Math.abs(velocity[key]) < spec.speed
 			})
@@ -200,147 +214,297 @@ function createSprings() {
 	}
 }
 
-// Пружинный морф «кнопка → панель»: вызывается при каждом открытии/закрытии,
-// сам гоняет rAF-цикл и выставляет позицию/размер/clip-path на panel.
-// onSettle вызывается, когда пружины окончательно остановились — на закрытии
-// по этому колбэку можно размонтировать панель (как раньше делал setTimeout).
-export function animateLiquidMenu({
+// Скругление бегущего прямоугольника: в середине морфа раздувается к «таблетке»,
+// во второй половине сводится к радиусу панели
+function morphRadius(progress: number, radius: number, hw: number, hh: number) {
+	const maxR = Math.max(0, Math.min(hw, hh))
+	const baseR = clamp(radius, 0, maxR)
+	const resolve = clamp((progress - 0.3) / 0.55)
+	const ease = resolve * resolve * (3 - 2 * resolve)
+	const extra = Math.sin(Math.PI * clamp(progress)) * (1 - ease)
+	return baseR + (maxR - baseR) * extra
+}
+
+function readRadius(element: Element, width: number, height: number): number {
+	const raw = getComputedStyle(element).borderTopLeftRadius.split(' ')[0] ?? '0'
+	const parsed = Number.parseFloat(raw)
+	let radius = 0
+	if (Number.isFinite(parsed)) {
+		radius = raw.trim().endsWith('%') ? (parsed / 100) * Math.min(width, height) : parsed
+	}
+	return clamp(radius, 0, Math.min(width, height) / 2)
+}
+
+// stagger — пункты появляются/уходят по очереди (меню); fade — вся панель
+// одним слоем без размытия (большие панели вроде сайдбара); none — как есть
+export type LiquidContentMode = 'stagger' | 'fade' | 'none'
+
+export type LiquidMenuController = {
+	open: () => void
+	close: () => void
+	// панель уже открыта с самого начала (например, сайдбар при загрузке) — без анимации
+	settleOpen: () => void
+	destroy: () => void
+}
+
+type Geometry = {
+	trigger: RoundRect
+	target: RoundRect
+	// общий бокс триггера и панели + запас под перелёт пружин и «шейку», в координатах root
+	box: { left: number; top: number; width: number; height: number }
+	// где левый верхний угол панели в координатах root, пока на ней clip-path
+	origin: { x: number; y: number }
+	native: { left: number; top: number; width: number; height: number }
+	padding: { top: number; right: number; bottom: number; left: number }
+	neckK: number
+	opensBelow: boolean
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+export function createLiquidMenu({
 	root,
 	trigger,
 	panel,
-	opening,
-	onSettle
+	expand = true,
+	content = 'stagger',
+	onClosed
 }: {
 	root: HTMLElement
 	trigger: HTMLElement
 	panel: HTMLElement
-	opening: boolean
-	onSettle?: (opening: boolean) => void
-}) {
-	const rootBox = root.getBoundingClientRect()
-	const triggerBox = trigger.getBoundingClientRect()
-	// позиция/размер панели «в покое» — такие, какими их уже положил Tailwind
-	// (right-0 top-12 и т.п.), до того как мы перехватим инлайн-стилями
-	const panelBox = panel.getBoundingClientRect()
-
-	const trigger_: RoundRect = {
-		cx: triggerBox.left + triggerBox.width / 2 - rootBox.left,
-		cy: triggerBox.top + triggerBox.height / 2 - rootBox.top,
-		hw: triggerBox.width / 2,
-		hh: triggerBox.height / 2,
-		r: readRadius(trigger, triggerBox.width, triggerBox.height)
-	}
-	const target_: RoundRect = {
-		cx: panelBox.left + panelBox.width / 2 - rootBox.left,
-		cy: panelBox.top + panelBox.height / 2 - rootBox.top,
-		hw: panelBox.width / 2,
-		hh: panelBox.height / 2,
-		r: readRadius(panel, panelBox.width, panelBox.height)
-	}
-
-	const PADDING = 32
-	const boxLeft = Math.min(trigger_.cx - trigger_.hw, target_.cx - target_.hw) - PADDING
-	const boxTop = Math.min(trigger_.cy - trigger_.hh, target_.cy - target_.hh) - PADDING
-	const boxRight = Math.max(trigger_.cx + trigger_.hw, target_.cx + target_.hw) + PADDING
-	const boxBottom = Math.max(trigger_.cy + trigger_.hh, target_.cy + target_.hh) + PADDING
-	const box = { left: boxLeft, top: boxTop, width: Math.ceil(boxRight - boxLeft), height: Math.ceil(boxBottom - boxTop) }
-	const neckK = Math.max(8, Math.min(triggerBox.width, triggerBox.height) * 0.8)
-
-	// выносим панель в увеличенный бокс, компенсируя паддингом — содержимое
-	// (пункты меню) остаётся ровно там же, где оно и было визуально
-	const previousPadding = getComputedStyle(panel)
-	const padTop = Number.parseFloat(previousPadding.paddingTop) || 0
-	const padRight = Number.parseFloat(previousPadding.paddingRight) || 0
-	const padBottom = Number.parseFloat(previousPadding.paddingBottom) || 0
-	const padLeft = Number.parseFloat(previousPadding.paddingLeft) || 0
-	const panelLeft = panelBox.left - rootBox.left
-	const panelTop = panelBox.top - rootBox.top
-
-	const style = panel.style
-	const restore = {
-		position: style.position,
-		left: style.left,
-		top: style.top,
-		right: style.right,
-		bottom: style.bottom,
-		width: style.width,
-		height: style.height,
-		paddingTop: style.paddingTop,
-		paddingRight: style.paddingRight,
-		paddingBottom: style.paddingBottom,
-		paddingLeft: style.paddingLeft,
-		clipPath: style.clipPath
-	}
-
-	style.position = "absolute"
-	style.left = `${box.left}px`
-	style.top = `${box.top}px`
-	style.right = "auto"
-	style.bottom = "auto"
-	style.width = `${box.width}px`
-	style.height = `${box.height}px`
-	style.paddingTop = `${padTop + panelTop - box.top}px`
-	style.paddingRight = `${padRight + box.left + box.width - (panelLeft + panelBox.width)}px`
-	style.paddingBottom = `${padBottom + box.top + box.height - (panelTop + panelBox.height)}px`
-	style.paddingLeft = `${padLeft + panelLeft - box.left}px`
-
+	// expand — растягивать панель до общего бокса с триггером (нужно, когда триггер
+	// снаружи панели и «шейка» между ними должна быть закрашена). Для панели, внутри
+	// которой лежит триггер (сайдбар), не нужно — она остаётся в потоке как есть
+	expand?: boolean
+	content?: LiquidContentMode
+	onClosed?: () => void
+}): LiquidMenuController {
 	const springs = createSprings()
-	springs.set(
-		opening
-			? { cx: trigger_.cx, cy: trigger_.cy, hw: trigger_.hw, hh: trigger_.hh, r: trigger_.r, shape: 0 }
-			: { cx: target_.cx, cy: target_.cy, hw: target_.hw, hh: target_.hh, r: target_.r, shape: 1 }
-	)
-	springs.snap()
-	springs.set(
-		opening
-			? { cx: target_.cx, cy: target_.cy, hw: target_.hw, hh: target_.hh, r: target_.r, shape: 1 }
-			: { cx: trigger_.cx, cy: trigger_.cy, hw: trigger_.hw, hh: trigger_.hh, r: trigger_.r, shape: 0 }
-	)
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
+	// триггер выше панели (и выше обводки) — панель вытягивается из-под него
+	const panelZ = Number.parseInt(getComputedStyle(panel).zIndex, 10) || 0
+	const triggerSaved = { position: trigger.style.position, zIndex: trigger.style.zIndex }
+	if (getComputedStyle(trigger).position === 'static') trigger.style.position = 'relative'
+	trigger.style.zIndex = String(panelZ + 1)
+
+	// обводка по контуру морфа: клип обрезает родную рамку панели, а без неё
+	// граница пропадает на всё время анимации и «выскакивает» в конце
+	const outline = document.createElementNS(SVG_NS, 'svg')
+	const outlinePath = document.createElementNS(SVG_NS, 'path')
+	outline.setAttribute('aria-hidden', 'true')
+	outline.style.cssText = `position:absolute;pointer-events:none;overflow:visible;display:none;z-index:${panelZ}`
+	outlinePath.setAttribute('fill', 'none')
+	outlinePath.setAttribute('vector-effect', 'non-scaling-stroke')
+	outline.appendChild(outlinePath)
+	root.appendChild(outline)
+
+	let geometry: Geometry | null = null
+	let saved: Record<string, string> | null = null
+	let overridden = false
+	let restOpen = false
+	let closedRest = false
+	let wantOpen = false
+	let destroyed = false
 	let frame = 0
 	let lastTime = 0
-	let cancelled = false
 
-	function render() {
-		const s = springs.value
-		const progress = clamp(s.shape)
-		const neck = neckK * 4 * progress * (1 - progress)
-		const maxR = Math.max(0, Math.min(s.hw, s.hh))
-		const field = (x: number, y: number) =>
-			smin(sdRoundRect(x, y, trigger_), sdRoundRect(x, y, { cx: s.cx, cy: s.cy, hw: s.hw, hh: s.hh, r: clamp(s.r, 0, maxR) }), neck)
-		const points = traceOutline(field, s.cx, s.cy, Math.hypot(box.width, box.height) + WALK_STEP)
-		const path = buildPath(points, -box.left, -box.top)
-		panel.style.clipPath = path ? `path("${path}")` : ""
-
-		// once the shape fully detaches from the trigger, stop bothering to
-		// include it in the field — purely a perf nicety, matches the original
-		void holds(field, trigger_, { cx: s.cx, cy: s.cy, hw: s.hw, hh: s.hh, r: s.r })
+	function release() {
+		if (saved) {
+			const style = panel.style
+			style.position = saved.position!
+			style.left = saved.left!
+			style.top = saved.top!
+			style.right = saved.right!
+			style.bottom = saved.bottom!
+			style.width = saved.width!
+			style.height = saved.height!
+			style.paddingTop = saved.paddingTop!
+			style.paddingRight = saved.paddingRight!
+			style.paddingBottom = saved.paddingBottom!
+			style.paddingLeft = saved.paddingLeft!
+			style.clipPath = saved.clipPath!
+			style.opacity = saved.opacity!
+			saved = null
+		}
+		outline.style.display = 'none'
+		overridden = false
 	}
 
-	// И на открытии, и на закрытии — в покое возвращаем панель к её родным
-	// CSS-позиции/размеру (right-0 top-12 и т.п.) и снимаем clip-path: на
-	// открытии это не меняет картинку (родной прямоугольник и так совпадает
-	// с финальной формой), а на закрытии панель уже невидима (её unmount'ит
-	// onSettle), так что лишний инлайн-стиль не всплывёт при следующем показе
+	// родные размеры/позиции — до того, как мы что-то перехватим инлайн-стилями
+	function measure(): Geometry {
+		if (overridden) release()
+		const rootBox = root.getBoundingClientRect()
+		const triggerBox = trigger.getBoundingClientRect()
+		const panelBox = panel.getBoundingClientRect()
+		const cs = getComputedStyle(panel)
+
+		const triggerRect: RoundRect = {
+			cx: triggerBox.left + triggerBox.width / 2 - rootBox.left,
+			cy: triggerBox.top + triggerBox.height / 2 - rootBox.top,
+			hw: triggerBox.width / 2,
+			hh: triggerBox.height / 2,
+			r: readRadius(trigger, triggerBox.width, triggerBox.height)
+		}
+		const targetRect: RoundRect = {
+			cx: panelBox.left + panelBox.width / 2 - rootBox.left,
+			cy: panelBox.top + panelBox.height / 2 - rootBox.top,
+			hw: panelBox.width / 2,
+			hh: panelBox.height / 2,
+			r: readRadius(panel, panelBox.width, panelBox.height)
+		}
+
+		const left = Math.min(triggerRect.cx - triggerRect.hw, targetRect.cx - targetRect.hw) - BLOB_PADDING
+		const top = Math.min(triggerRect.cy - triggerRect.hh, targetRect.cy - targetRect.hh) - BLOB_PADDING
+		const right = Math.max(triggerRect.cx + triggerRect.hw, targetRect.cx + targetRect.hw) + BLOB_PADDING
+		const bottom = Math.max(triggerRect.cy + triggerRect.hh, targetRect.cy + targetRect.hh) + BLOB_PADDING
+		const nativeLeft = panelBox.left - rootBox.left
+		const nativeTop = panelBox.top - rootBox.top
+
+		return {
+			trigger: triggerRect,
+			target: targetRect,
+			box: { left, top, width: Math.ceil(right - left), height: Math.ceil(bottom - top) },
+			origin: expand ? { x: left, y: top } : { x: nativeLeft, y: nativeTop },
+			native: { left: nativeLeft, top: nativeTop, width: panelBox.width, height: panelBox.height },
+			padding: {
+				top: Number.parseFloat(cs.paddingTop) || 0,
+				right: Number.parseFloat(cs.paddingRight) || 0,
+				bottom: Number.parseFloat(cs.paddingBottom) || 0,
+				left: Number.parseFloat(cs.paddingLeft) || 0
+			},
+			neckK: Math.max(8, Math.min(triggerBox.width, triggerBox.height) * 0.8),
+			opensBelow: targetRect.cy > triggerRect.cy
+		}
+	}
+
+	function apply(g: Geometry) {
+		const style = panel.style
+		saved = {
+			position: style.position,
+			left: style.left,
+			top: style.top,
+			right: style.right,
+			bottom: style.bottom,
+			width: style.width,
+			height: style.height,
+			paddingTop: style.paddingTop,
+			paddingRight: style.paddingRight,
+			paddingBottom: style.paddingBottom,
+			paddingLeft: style.paddingLeft,
+			clipPath: style.clipPath,
+			opacity: style.opacity
+		}
+
+		if (expand) {
+			// выносим панель в увеличенный бокс, компенсируя паддингом — содержимое
+			// (пункты меню) остаётся ровно там же, где оно и было визуально
+			const { box, native, padding } = g
+			style.position = 'absolute'
+			style.left = `${box.left}px`
+			style.top = `${box.top}px`
+			style.right = 'auto'
+			style.bottom = 'auto'
+			style.width = `${box.width}px`
+			style.height = `${box.height}px`
+			style.paddingTop = `${padding.top + native.top - box.top}px`
+			style.paddingRight = `${padding.right + box.left + box.width - (native.left + native.width)}px`
+			style.paddingBottom = `${padding.bottom + box.top + box.height - (native.top + native.height)}px`
+			style.paddingLeft = `${padding.left + native.left - box.left}px`
+		}
+
+		const cs = getComputedStyle(panel)
+		const borderWidth = Number.parseFloat(cs.borderTopWidth) || 0
+		outline.setAttribute('viewBox', `0 0 ${g.box.width} ${g.box.height}`)
+		outline.style.left = `${g.box.left}px`
+		outline.style.top = `${g.box.top}px`
+		outline.style.width = `${g.box.width}px`
+		outline.style.height = `${g.box.height}px`
+		outlinePath.setAttribute('stroke', cs.borderTopColor)
+		outlinePath.setAttribute('stroke-width', String(borderWidth))
+		outline.style.display = borderWidth > 0 ? 'block' : 'none'
+		overridden = true
+	}
+
+	function setTarget(open: boolean) {
+		const g = geometry!
+		const rect = open ? g.target : g.trigger
+		springs.set({ cx: rect.cx, cy: rect.cy, hw: rect.hw, hh: rect.hh, r: rect.r, shape: open ? 1 : 0 })
+	}
+
+	function render() {
+		const g = geometry!
+		const s = springs.value
+		const t = g.trigger
+		const progress = clamp(s.shape)
+		const neck = g.neckK * 4 * progress * (1 - progress)
+		const moving: RoundRect = {
+			cx: s.cx,
+			cy: s.cy,
+			hw: s.hw,
+			hh: s.hh,
+			r: morphRadius(progress, s.r, s.hw, s.hh)
+		}
+		const field = (x: number, y: number) => smin(sdRoundRect(x, y, t), sdRoundRect(x, y, moving), neck)
+		const points = traceOutline(field, s.cx, s.cy, Math.hypot(g.box.width, g.box.height) + WALK_STEP)
+		const clip = buildPath(points, -g.origin.x, -g.origin.y)
+		panel.style.clipPath = clip ? `path("${clip}")` : 'inset(100%)'
+		outlinePath.setAttribute('d', buildPath(points, -g.box.left, -g.box.top))
+		// у самой кнопки (первые/последние ~40% морфа) панель и обводка гаснут:
+		// иначе стеклянная панель другого цвета выглядывает из-под триггера
+		// ободком, пока форма уже почти совпала с ним (на тёмном пузыре
+		// сообщения он белый и хорошо заметен)
+		const edge = clamp(progress / 0.4)
+		const opacity = edge < 1 ? String(edge * edge * (3 - 2 * edge)) : ''
+		panel.style.opacity = opacity
+		outline.style.opacity = opacity
+	}
+
+	function setContent(state: 'in' | 'out' | null) {
+		if (content === 'none') return
+		if (!state) {
+			delete panel.dataset.liquidContent
+			return
+		}
+		if (content === 'fade') {
+			panel.dataset.liquidContent = `fade-${state}`
+			return
+		}
+		const g = geometry!
+		const children = [...panel.children] as HTMLElement[]
+		const count = children.length
+		children.forEach((child, index) => {
+			const farRank = g.opensBelow ? count - index : index + 1
+			const nearRank = g.opensBelow ? index + 1 : count - index
+			child.style.setProperty('--in-delay', `${8 + Math.min(farRank, 8) * 12}ms`)
+			child.style.setProperty('--out-delay', `${Math.min(nearRank, 8) * 16}ms`)
+		})
+		panel.style.setProperty('--pop-y', g.opensBelow ? '-14px' : '14px')
+		panel.dataset.liquidContent = state
+	}
+
 	function finish() {
-		style.position = restore.position
-		style.left = restore.left
-		style.top = restore.top
-		style.right = restore.right
-		style.bottom = restore.bottom
-		style.width = restore.width
-		style.height = restore.height
-		style.paddingTop = restore.paddingTop
-		style.paddingRight = restore.paddingRight
-		style.paddingBottom = restore.paddingBottom
-		style.paddingLeft = restore.paddingLeft
-		style.clipPath = restore.clipPath
-		onSettle?.(opening)
+		if (wantOpen) {
+			// открыто в покое — возвращаем родные стили: форма и так совпадает с
+			// родным прямоугольником панели, на картинке ничего не меняется
+			release()
+			restOpen = true
+			setContent(null)
+			return
+		}
+		// закрыто: панель остаётся под clip-path, но невидима — её размонтирует
+		// onClosed. Родные стили здесь возвращать нельзя: до размонтирования
+		// пройдёт ещё кадр, и вся панель мелькнёт целиком
+		panel.style.visibility = 'hidden'
+		outline.style.display = 'none'
+		closedRest = true
+		onClosed?.()
 	}
 
 	function tick(now: number) {
 		frame = 0
-		if (cancelled) return
+		if (destroyed) return
 		const dt = Math.min((now - lastTime) / 1000, MAX_FRAME_DT) || SUB_DT
 		lastTime = now
 		const steps = Math.max(1, Math.ceil(dt / SUB_DT))
@@ -357,24 +521,73 @@ export function animateLiquidMenu({
 		frame = requestAnimationFrame(tick)
 	}
 
-	render()
-	lastTime = performance.now()
-	frame = requestAnimationFrame(tick)
+	function kick() {
+		render()
+		if (reduceMotion.matches) {
+			cancelAnimationFrame(frame)
+			frame = 0
+			springs.snap()
+			render()
+			finish()
+			return
+		}
+		if (frame) return
+		lastTime = performance.now()
+		frame = requestAnimationFrame(tick)
+	}
+
+	// панель в покое (открыта или закрыта) — замеряем и стартуем с формы-источника
+	function prepare(direction: 'in' | 'out') {
+		geometry = measure()
+		springs.snapTo(direction === 'in' ? geometry.trigger : geometry.target, direction === 'in' ? 0 : 1)
+		apply(geometry)
+	}
 
 	return {
-		cancel() {
-			cancelled = true
+		open() {
+			if (destroyed) return
+			wantOpen = true
+			panel.style.visibility = ''
+			panel.inert = false
+			if (restOpen && !overridden) return
+			if (!overridden || closedRest) {
+				closedRest = false
+				restOpen = false
+				prepare('in')
+			}
+			setContent('in')
+			setTarget(true)
+			kick()
+		},
+		close() {
+			if (destroyed) return
+			wantOpen = false
+			panel.inert = true
+			if (closedRest) return
+			if (!overridden) {
+				restOpen = false
+				prepare('out')
+			}
+			setContent('out')
+			setTarget(false)
+			kick()
+		},
+		settleOpen() {
+			wantOpen = true
+			restOpen = true
+		},
+		destroy() {
+			if (destroyed) return
+			destroyed = true
 			cancelAnimationFrame(frame)
+			if (overridden) release()
+			panel.style.visibility = ''
+			panel.inert = false
+			panel.style.removeProperty('--pop-y')
+			delete panel.dataset.liquidContent
+			outline.remove()
+			trigger.style.position = triggerSaved.position
+			trigger.style.zIndex = triggerSaved.zIndex
 		}
 	}
-}
-
-function readRadius(element: Element, width: number, height: number): number {
-	const raw = getComputedStyle(element).borderTopLeftRadius.split(" ")[0] ?? "0"
-	const parsed = Number.parseFloat(raw)
-	let radius = 0
-	if (Number.isFinite(parsed)) {
-		radius = raw.trim().endsWith("%") ? (parsed / 100) * Math.min(width, height) : parsed
-	}
-	return clamp(radius, 0, Math.min(width, height) / 2)
 }

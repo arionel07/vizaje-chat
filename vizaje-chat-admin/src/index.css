@@ -74,3 +74,48 @@
     }
   }
 }
+
+/* Содержимое liquid-панелей (см. theme/liquidMenu.ts): пункты появляются и
+   уходят по очереди, а не обрезаются схлопывающимся контуром. Задержки
+   (--in-delay/--out-delay) и направление (--pop-y) выставляет сам контроллер */
+@keyframes liquid-pop-motion {
+  from { translate: 0 var(--pop-y, 14px); }
+  to { translate: 0 0; }
+}
+@keyframes liquid-pop-visual {
+  from { opacity: 0; filter: blur(8px); }
+  to { opacity: 1; filter: blur(0); }
+}
+@keyframes liquid-pop-out {
+  from { opacity: 1; filter: blur(0); translate: 0 0; }
+  to { opacity: 0; filter: blur(8px); translate: 0 var(--pop-y, 14px); }
+}
+@keyframes liquid-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes liquid-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+[data-liquid-content='in'] > * {
+  animation:
+    liquid-pop-motion 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    liquid-pop-visual 0.22s cubic-bezier(0.19, 1, 0.22, 1) both;
+  animation-delay: var(--in-delay, 0ms);
+}
+[data-liquid-content='out'] > * {
+  animation: liquid-pop-out 0.22s ease both;
+  animation-delay: var(--out-delay, 0ms);
+}
+[data-liquid-content='fade-in'] > * {
+  animation: liquid-fade-in 0.28s ease 0.08s both;
+}
+[data-liquid-content='fade-out'] > * {
+  animation: liquid-fade-out 0.18s ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-liquid-content] > * {
+    animation: none;
+  }
+}
