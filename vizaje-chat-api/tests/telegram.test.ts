@@ -155,11 +155,11 @@ describe('Telegram-бот: навигация по меню (ничего не �
 		await api('/telegram/webhook', callback(1008, 'lang:ru'))
 		expect(keyboards.at(-1)!.text).toContain('Добро пожаловать в Vizaje-Nica')
 		expect(keyboards.at(-1)!.text).toContain('https://vizaje-nica.com')
-		expect(keyboards.at(-1)!.text).toMatch(/Выберите тему:$/)
+		expect(keyboards.at(-1)!.text).toMatch(/Выберите тему 👇$/)
 
 		await api('/telegram/webhook', message(1009, '/start'))
 		await api('/telegram/webhook', callback(1009, 'lang:ro'))
-		expect(keyboards.at(-1)!.text).toBe('Alegeți subiectul:')
+		expect(keyboards.at(-1)!.text).toBe('Cu ce vă putem ajuta? Alegeți subiectul 👇')
 	})
 
 	test('нажатие кнопки снимает клавиатуру именно с того сообщения, где её нажали', async () => {
@@ -198,7 +198,7 @@ describe('Telegram-бот: навигация по меню (ничего не �
 		await api('/telegram/webhook', callback(chatId, 'cat:other'))
 
 		expect(keyboards).toHaveLength(3) // приветствие+язык + категории + просьба написать (с кнопкой назад)
-		expect(keyboards.at(-1)?.text).toMatch(/опишите вашу проблему/i)
+		expect(keyboards.at(-1)?.text).toMatch(/расскажите, пожалуйста/i)
 		expect(await findConversationByChat(chatId)).toBeUndefined()
 	})
 })
@@ -236,7 +236,9 @@ describe('Telegram-бот: свободный текст после выбора
 		await api('/telegram/webhook', message(chatId, 'первое сообщение'))
 
 		const categoryMsg = await admin.waitFor(m => m.sender === 'system')
-		expect(categoryMsg.text).toBe('Тема: Приложение')
+		expect(categoryMsg.text).toBe(
+			'🎫 Новое обращение\n📂 Тема: Приложение\n🌍 Язык клиента: Русский'
+		)
 		const conversation = await findConversationByChat(chatId)
 		expect(categoryMsg.conversationId).toBe(conversation!.id)
 
@@ -255,7 +257,9 @@ describe('Telegram-бот: свободный текст после выбора
 		await api('/telegram/webhook', message(chatId, 'теперь другой вопрос'))
 
 		const systemMessages = admin.messages.filter(m => m.sender === 'system')
-		expect(systemMessages.at(-1)?.text).toBe('Тема: Сайт')
+		expect(systemMessages.at(-1)?.text).toBe(
+			'🎫 Новое обращение\n📂 Тема: Сайт\n🌍 Язык клиента: Русский'
+		)
 		expect(systemMessages).toHaveLength(2) // старая "Приложение" + новая "Сайт"
 		// беседа та же самая — не новая
 		const sameConversation = await findConversationByChat(chatId)
@@ -295,6 +299,91 @@ describe('Telegram-бот: свободный текст после выбора
 		expect(rows).toHaveLength(1)
 	})
 
+	test('тема «Сайт»: бот спрашивает номер заказа, номер попадает в карточку обращения', async () => {
+		const chatId = 2008
+		const admin = await connectWs(adminToken)
+		await api('/telegram/webhook', message(chatId, '/start'))
+		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
+		await api('/telegram/webhook', callback(chatId, 'cat:site'))
+		expect(keyboards.at(-1)!.text).toMatch(/номер/i)
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['noorder', 'back'])
+
+		await api('/telegram/webhook', message(chatId, '#10452'))
+		// номер принят — теперь просьба описать вопрос; беседы в админке ещё нет
+		expect(keyboards.at(-1)!.text).toMatch(/расскажите, пожалуйста/i)
+		expect(await findConversationByChat(chatId)).toBeUndefined()
+
+		await api('/telegram/webhook', message(chatId, 'заказ не пришёл'))
+		const card = await admin.waitFor(m => m.sender === 'system')
+		expect(card.text).toBe(
+			'🎫 Новое обращение\n📂 Тема: Сайт\n🛒 Заказ: 10452\n🌍 Язык клиента: Русский'
+		)
+		admin.close()
+	})
+
+	test('«Нет номера» пропускает вопрос про заказ; в карточке язык клиента, строки «Заказ» нет', async () => {
+		const chatId = 2009
+		const admin = await connectWs(adminToken)
+		await api('/telegram/webhook', message(chatId, '/start'))
+		await api('/telegram/webhook', callback(chatId, 'lang:ro'))
+		await api('/telegram/webhook', callback(chatId, 'cat:site'))
+		expect(keyboards.at(-1)!.text).toMatch(/comandă/i)
+
+		await api('/telegram/webhook', callback(chatId, 'noorder'))
+		expect(keyboards.at(-1)!.text).toMatch(/spuneți-ne, vă rog/i)
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['back'])
+
+		await api('/telegram/webhook', message(chatId, 'nu a ajuns coletul'))
+		const card = await admin.waitFor(m => m.sender === 'system')
+		expect(card.text).toBe('🎫 Новое обращение\n📂 Тема: Сайт\n🌍 Язык клиента: Română')
+		expect(texts.at(-1)?.text).toMatch(/mulțumim/i)
+		admin.close()
+	})
+
+	test('на шаге с номером заказа сразу написали вопрос — это вопрос, а не «неверный номер»', async () => {
+		const chatId = 2010
+		const admin = await connectWs(adminToken)
+		await api('/telegram/webhook', message(chatId, '/start'))
+		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
+		await api('/telegram/webhook', callback(chatId, 'cat:site'))
+
+		await api('/telegram/webhook', message(chatId, 'где мой заказ 10452?'))
+		const got = await admin.waitFor(m => m.text === 'где мой заказ 10452?')
+		expect(got).toMatchObject({ sender: 'visitor' })
+		const card = await admin.waitFor(m => m.sender === 'system')
+		expect(card.text).not.toContain('🛒')
+		admin.close()
+	})
+
+	test('«Назад» с шага про номер заказа возвращает к выбору темы', async () => {
+		const chatId = 2011
+		await api('/telegram/webhook', message(chatId, '/start'))
+		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
+		await api('/telegram/webhook', callback(chatId, 'cat:site'))
+		await api('/telegram/webhook', callback(chatId, 'back'))
+
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual([
+			'cat:retail',
+			'cat:app',
+			'cat:site',
+			'cat:other',
+			'back'
+		])
+	})
+
+	test('полное подтверждение — на первое сообщение, дальше короткое «Добавили к обращению»', async () => {
+		const chatId = 2012
+		await api('/telegram/webhook', message(chatId, '/start'))
+		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
+		await api('/telegram/webhook', callback(chatId, 'cat:app'))
+
+		await api('/telegram/webhook', message(chatId, 'первое'))
+		expect(texts.at(-1)?.text).toMatch(/спасибо/i) // онлайн — «мы всё получили», офлайн — про график
+
+		await api('/telegram/webhook', message(chatId, 'второе'))
+		expect(texts.at(-1)?.text).toBe('👌 Добавили к вашему обращению')
+	})
+
 	test('вне рабочего графика — вместо благодарности часы работы, один раз за заход', async () => {
 		const chatId = 2007
 		// график выключен целиком — isOnlineAt(...) всегда false, независимо от времени прогона теста
@@ -308,11 +397,13 @@ describe('Telegram-бот: свободный текст после выбора
 			await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 			await api('/telegram/webhook', callback(chatId, 'cat:app'))
 			await api('/telegram/webhook', message(chatId, 'первое вне графика'))
-			expect(texts.at(-1)?.text).toBe('Спасибо за сообщение! Сейчас мы не в сети.')
+			expect(texts.at(-1)?.text).toBe(
+				'🌙 Спасибо, что написали! Сейчас мы не в сети, но обращение уже у нас — ответим, как только вернёмся 💛'
+			)
 
-			// второе сообщение в том же заходе — снова обычная благодарность, не повтор часов
+			// второе сообщение в том же заходе — короткое подтверждение, не повтор «не в сети»
 			await api('/telegram/webhook', message(chatId, 'второе вне графика'))
-			expect(texts.at(-1)?.text).toMatch(/^Спасибо! Передал оператору/)
+			expect(texts.at(-1)?.text).toBe('👌 Добавили к вашему обращению')
 		} finally {
 			await setSchedule(DEFAULT_SCHEDULE)
 		}

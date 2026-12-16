@@ -162,7 +162,7 @@ describe('Instagram: навигация по меню (ничего не поп�
 		await signedPost('/instagram/webhook', quickReply(psid, 'cat:other'))
 
 		expect(quickReplies).toHaveLength(3)
-		expect(quickReplies.at(-1)?.text).toMatch(/опишите вашу проблему/i)
+		expect(quickReplies.at(-1)?.text).toMatch(/расскажите, пожалуйста/i)
 		expect(await findConversationByChat(psid)).toBeUndefined()
 	})
 })
@@ -200,11 +200,14 @@ describe('Instagram: свободный текст после выбора ка�
 
 		const categoryMsg = await admin.waitFor(m => m.sender === 'system')
 		expect(categoryMsg.text).toBe('Тема: Приложение')
+		expect(texts.at(-1)?.text).toMatch(/спасибо, мы всё получили/i) // полное подтверждение
 
 		const systemCountBefore = admin.messages.filter(m => m.sender === 'system').length
 		await signedPost('/instagram/webhook', message(psid, 'второе сообщение'))
 		await admin.waitFor(m => m.text === 'второе сообщение')
 		expect(admin.messages.filter(m => m.sender === 'system').length).toBe(systemCountBefore)
+		// на следующее сообщение в том же заходе — короткое, а не повтор длинного «спасибо»
+		expect(texts.at(-1)?.text).toBe('👌 Добавили к вашему обращению')
 
 		// новое обращение — другая категория — тема приходит заново
 		await signedPost('/instagram/webhook', quickReply(psid, 'lang:ru'))

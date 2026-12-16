@@ -7,9 +7,14 @@ import {
 	BACK_LABEL,
 	CATEGORY_LABELS,
 	LANGUAGE_PROMPT,
+	NO_ORDER_LABEL,
+	ORDER_PROMPT,
+	THANKS_ADDED,
 	THANKS_FORWARDED,
+	TOPIC_PROMPT,
 	WELCOME,
 	offlineReplyText,
+	ticketCard,
 	type CategoryId,
 	type Lang
 } from '../channels/menu'
@@ -28,6 +33,15 @@ import { getChatState, setChatState } from '../channels/state'
 import { notifyAdminsOfVisitorMessage } from '../push-tokens/notify'
 
 const CATEGORY_IDS: CategoryId[] = ['retail', 'app', 'site', 'other']
+// темы, по которым сначала спрашиваем номер заказа
+const ORDER_TOPICS: CategoryId[] = ['site']
+
+// только сам номер (#10452, №10452, 10452) — любой другой текст на этом шаге
+// считаем уже написанным вопросом, а не «неверным номером»
+const ORDER_NUMBER_RE = /^[#№]?\s*(\d{3,12})$/
+function parseOrderNumber(text: string) {
+	return text.trim().match(ORDER_NUMBER_RE)?.[1]
+}
 
 // Telegram сжимает фото всегда в JPEG и не даёт mime в объекте photo —
 // угадываем по расширению в file_path, который возвращает getFile
@@ -76,7 +90,7 @@ async function showCategories(chatId: string, lang: Lang, withWelcome = false) {
 	const rows: Button[][] = CATEGORY_IDS.map(id => [
 		{ text: CATEGORY_LABELS[id][lang], data: `cat:${id}` }
 	])
-	const prompt = lang === 'ru' ? 'Выберите тему:' : 'Alegeți subiectul:'
+	const prompt = TOPIC_PROMPT[lang]
 	await sendTelegramButtons(
 		chatId,
 		withWelcome ? `${WELCOME[lang]}\n\n${prompt}` : prompt,
@@ -84,8 +98,22 @@ async function showCategories(chatId: string, lang: Lang, withWelcome = false) {
 	)
 }
 
-async function promptFreeText(chatId: string, lang: Lang, categoryId: CategoryId) {
-	setChatState(sessionIdForChat(chatId), { step: 'support', lang, categoryId })
+async function promptOrder(chatId: string, lang: Lang, categoryId: CategoryId) {
+	setChatState(sessionIdForChat(chatId), { step: 'order', lang, categoryId })
+	await sendTelegramButtons(
+		chatId,
+		ORDER_PROMPT[lang],
+		withBack(lang, [[{ text: NO_ORDER_LABEL[lang], data: 'noorder' }]])
+	)
+}
+
+async function promptFreeText(
+	chatId: string,
+	lang: Lang,
+	categoryId: CategoryId,
+	orderNumber?: string
+) {
+	setChatState(sessionIdForChat(chatId), { step: 'support', lang, categoryId, orderNumber })
 	await sendTelegramButtons(chatId, ASK_TEXT_PROMPT[lang], withBack(lang, []))
 }
 
@@ -101,18 +129,18 @@ async function forwardToAdmin(
 	const conversationId = await getOrCreateConversationForChat(chatId)
 	if (!allowVisitorMessage(conversationId)) return
 
-	// отдельным системным сообщением — тема, которую посетитель выбрал в
-	// меню, чтобы оператор видел контекст сразу и не переспрашивал
-	// («Приложение»/«Сайт» и т.п.); всегда по-русски — на языке оператора, а
-	// не посетителя. Один раз за этот заход в режим поддержки (не на каждое
-	// сообщение) — но заново при каждом новом прохождении меню: человек мог
-	// вернуться с другой проблемой, и тема в этот раз могла смениться
+	// отдельным системным сообщением — карточка обращения (тема, номер заказа,
+	// язык клиента), чтобы оператор видел контекст сразу и не переспрашивал;
+	// всегда по-русски — на языке оператора, а не посетителя. Один раз за этот
+	// заход в режим поддержки (не на каждое сообщение) — но заново при каждом
+	// новом прохождении меню: человек мог вернуться с другой проблемой, и тема
+	// в этот раз могла смениться
 	const state = getChatState(sessionIdForChat(chatId))
 	if (categoryId && !state.categoryAnnounced) {
 		const categoryMsg = await addMessage(
 			conversationId,
 			'system',
-			`Тема: ${CATEGORY_LABELS[categoryId].ru}`
+			ticketCard(categoryId, state.lang ?? 'ru', state.orderNumber)
 		)
 		publishMessage(conversationId, categoryMsg)
 		setChatState(sessionIdForChat(chatId), { ...state, categoryAnnounced: true })
@@ -123,17 +151,20 @@ async function forwardToAdmin(
 	notifyAdminsOfVisitorMessage(conversationId, text || 'Фото')
 }
 
-// «Спасибо, передал оператору» — но только если сообщение пришло в рабочее
-// время; вне графика — вместо этого сообщаем часы работы (один раз за заход
-// в поддержку, firstInPass — тот же момент, что и системное «Тема: X» в
-// forwardToAdmin, см. выше), чтобы не повторять это на каждое сообщение подряд
+// полное «Спасибо, передали оператору» — один раз за заход в поддержку
+// (firstInPass — тот же момент, что и карточка обращения в forwardToAdmin,
+// см. выше); вне графика вместо него — часы работы. Дальше в том же заходе
+// только короткое «Добавили к обращению», чтобы не повторять длинное на
+// каждое сообщение подряд
 async function sendForwardedReply(chatId: string, lang: Lang, firstInPass: boolean) {
-	if (firstInPass) {
-		const schedule = await getSchedule()
-		if (!isOnlineAt(schedule, new Date())) {
-			await sendTelegramMessage(chatId, offlineReplyText(lang, summarizeSchedule(schedule)))
-			return
-		}
+	if (!firstInPass) {
+		await sendTelegramMessage(chatId, THANKS_ADDED[lang])
+		return
+	}
+	const schedule = await getSchedule()
+	if (!isOnlineAt(schedule, new Date())) {
+		await sendTelegramMessage(chatId, offlineReplyText(lang, summarizeSchedule(schedule)))
+		return
 	}
 	await sendTelegramMessage(chatId, THANKS_FORWARDED[lang])
 }
@@ -150,7 +181,17 @@ export async function handleTelegramText(chatId: string, text: string) {
 		return
 	}
 
-	const state = getChatState(sessionIdForChat(chatId))
+	let state = getChatState(sessionIdForChat(chatId))
+	if (state.step === 'order') {
+		const orderNumber = parseOrderNumber(text)
+		if (orderNumber && state.lang && state.categoryId) {
+			await promptFreeText(chatId, state.lang, state.categoryId, orderNumber)
+			return
+		}
+		// вместо номера сразу написали вопрос — принимаем его как вопрос
+		state = { ...state, step: 'support' }
+		setChatState(sessionIdForChat(chatId), state)
+	}
 	if (state.step === 'support') {
 		const firstInPass = !state.categoryAnnounced
 		await forwardToAdmin(chatId, text, state.categoryId)
@@ -172,7 +213,12 @@ export async function handleTelegramPhoto(
 	caption: string | undefined,
 	explicitMimeType: string | undefined
 ) {
-	const state = getChatState(sessionIdForChat(chatId))
+	let state = getChatState(sessionIdForChat(chatId))
+	if (state.step === 'order') {
+		// фото вместо номера заказа — тоже сразу обращение, как и с текстом
+		state = { ...state, step: 'support' }
+		setChatState(sessionIdForChat(chatId), state)
+	}
 	if (state.step !== 'support') {
 		// вне режима поддержки — как и с текстом, просто перезапускаем меню
 		await showStart(chatId)
@@ -238,11 +284,24 @@ export async function handleTelegramCallback(
 
 	if (data.startsWith('cat:')) {
 		const categoryId = data.slice(4) as CategoryId
-		return promptFreeText(chatId, state.lang ?? 'ru', categoryId)
+		const lang = state.lang ?? 'ru'
+		return ORDER_TOPICS.includes(categoryId)
+			? promptOrder(chatId, lang, categoryId)
+			: promptFreeText(chatId, lang, categoryId)
+	}
+
+	// «Нет номера» — сразу к просьбе описать вопрос, без номера заказа
+	if (data === 'noorder') {
+		if (state.step === 'order' && state.lang && state.categoryId) {
+			return promptFreeText(chatId, state.lang, state.categoryId)
+		}
+		return
 	}
 
 	if (data === 'back') {
-		if (state.step === 'support' && state.lang) return showCategories(chatId, state.lang)
+		if ((state.step === 'support' || state.step === 'order') && state.lang) {
+			return showCategories(chatId, state.lang)
+		}
 		return showStart(chatId)
 	}
 }

@@ -1042,7 +1042,7 @@ export function ChatWindow({
 							return (
 								<div
 									key={m.id}
-									className="my-2 text-center text-xs text-zinc-500 dark:text-zinc-400"
+									className="my-2 whitespace-pre-line text-center text-xs text-zinc-500 dark:text-zinc-400"
 								>
 									{m.text}
 								</div>

@@ -2,7 +2,8 @@ import type { CategoryId, Lang } from './menu'
 
 // Навигация по меню — ничего не весит, процесс перезапустят — человек
 // просто снова нажмёт /start. Не в БД: это не история переписки, а UI-состояние
-export type Step = 'entry' | 'lang' | 'category' | 'support'
+// order — только Telegram, тема «Сайт»: ждём номер заказа (или кнопку «Нет номера»)
+export type Step = 'entry' | 'lang' | 'category' | 'order' | 'support'
 // categoryAnnounced — тема уже отправлена оператору системным сообщением для
 // ТЕКУЩЕГО захода в режим поддержки; promptFreeText (см. flow.ts) каждый раз
 // заводит новый ChatState без этого поля, поэтому при возврате в меню и
@@ -12,6 +13,7 @@ export type ChatState = {
 	step: Step
 	lang?: Lang
 	categoryId?: CategoryId
+	orderNumber?: string
 	categoryAnnounced?: boolean
 }
 

@@ -6,8 +6,11 @@ import {
 	ASK_TEXT_PROMPT,
 	BACK_LABEL,
 	CATEGORY_LABELS,
+	CATEGORY_NAME_RU,
 	GREETING,
+	THANKS_ADDED,
 	THANKS_FORWARDED,
+	TOPIC_PROMPT,
 	type CategoryId,
 	type Lang
 } from '../channels/menu'
@@ -56,7 +59,7 @@ async function showCategories(psid: string, lang: Lang) {
 	}))
 	await sendInstagramQuickReplies(
 		psid,
-		lang === 'ru' ? 'Выберите тему:' : 'Alegeți subiectul:',
+		TOPIC_PROMPT[lang],
 		withBack(lang, buttons)
 	)
 }
@@ -86,7 +89,7 @@ async function forwardToAdmin(
 		const categoryMsg = await addMessage(
 			conversationId,
 			'system',
-			`Тема: ${CATEGORY_LABELS[categoryId].ru}`
+			`Тема: ${CATEGORY_NAME_RU[categoryId]}`
 		)
 		publishMessage(conversationId, categoryMsg)
 		setChatState(sessionIdForChat(psid), { ...state, categoryAnnounced: true })
@@ -100,8 +103,10 @@ async function forwardToAdmin(
 export async function handleInstagramText(psid: string, text: string) {
 	const state = getChatState(sessionIdForChat(psid))
 	if (state.step === 'support') {
+		// полное подтверждение — один раз за заход в поддержку, дальше короткое
+		const thanks = state.categoryAnnounced ? THANKS_ADDED : THANKS_FORWARDED
 		await forwardToAdmin(psid, text, state.categoryId)
-		await sendInstagramMessage(psid, THANKS_FORWARDED[state.lang ?? 'ru'])
+		await sendInstagramMessage(psid, thanks[state.lang ?? 'ru'])
 		return
 	}
 	// любой текст вне «живого» общения с оператором — начинаем/перезапускаем
@@ -143,13 +148,14 @@ export async function handleInstagramPhoto(psid: string, attachmentUrl: string, 
 		return
 	}
 
+	const thanks = state.categoryAnnounced ? THANKS_ADDED : THANKS_FORWARDED
 	await forwardToAdmin(psid, (caption ?? '').trim(), state.categoryId, {
 		url: result.upload.url,
 		type: result.upload.type,
 		name: result.upload.name,
 		size: result.upload.size
 	})
-	await sendInstagramMessage(psid, THANKS_FORWARDED[lang])
+	await sendInstagramMessage(psid, thanks[lang])
 }
 
 // нажатие quick reply — пришло как обычное текстовое сообщение с полем
