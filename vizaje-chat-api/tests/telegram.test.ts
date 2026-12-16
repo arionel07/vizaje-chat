@@ -92,18 +92,27 @@ const findConversationByChat = (chatId: number) =>
 		.then(rows => rows[0])
 
 describe('Telegram-бот: навигация по меню (ничего не попадает в админку)', () => {
-	test('первое сообщение — показывает кнопку Start, беседу не заводит', async () => {
+	test('/start — сразу приветствие на румынском со ссылкой на сайт и выбор языка, беседу не заводит', async () => {
 		await api('/telegram/webhook', message(1001, '/start'))
 
 		expect(keyboards).toHaveLength(1)
-		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['start'])
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru'])
+		expect(keyboards[0]!.text).toContain('Bine ați venit la Vizaje-Nica')
+		expect(keyboards[0]!.text).toContain('https://vizaje-nica.com')
+		expect(keyboards[0]!.text).toContain('Alegeți limba · Выберите язык')
 		expect(await findConversationByChat(1001)).toBeUndefined()
 	})
 
-	test('Start → язык → категория — сразу просьба написать вопрос, беседу не заводит', async () => {
+	test('кнопка «Start» из старых сообщений по-прежнему работает — ведёт на тот же экран', async () => {
+		await api('/telegram/webhook', callback(1007, 'start'))
+
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru'])
+	})
+
+	test('/start → язык → категория — сразу просьба написать вопрос, беседу не заводит', async () => {
 		const chatId = 1002
-		await api('/telegram/webhook', callback(chatId, 'start'))
-		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ru', 'lang:ro'])
+		await api('/telegram/webhook', message(chatId, '/start'))
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru'])
 
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		expect(lastKeyboardButtons().map(b => b.data)).toEqual([
@@ -123,7 +132,7 @@ describe('Telegram-бот: навигация по меню (ничего не �
 
 	test('«Назад» возвращает на шаг выше', async () => {
 		const chatId = 1003
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:retail'))
 		await api('/telegram/webhook', callback(chatId, 'back'))
@@ -135,28 +144,45 @@ describe('Telegram-бот: навигация по меню (ничего не �
 			'cat:other',
 			'back'
 		])
+
+		// назад из категорий — снова приветствие с выбором языка
+		await api('/telegram/webhook', callback(chatId, 'back'))
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru'])
+	})
+
+	test('выбрали русский — приветствие дублируется по-русски над выбором темы, румынскому достаточно первого экрана', async () => {
+		await api('/telegram/webhook', message(1008, '/start'))
+		await api('/telegram/webhook', callback(1008, 'lang:ru'))
+		expect(keyboards.at(-1)!.text).toContain('Добро пожаловать в Vizaje-Nica')
+		expect(keyboards.at(-1)!.text).toContain('https://vizaje-nica.com')
+		expect(keyboards.at(-1)!.text).toMatch(/Выберите тему:$/)
+
+		await api('/telegram/webhook', message(1009, '/start'))
+		await api('/telegram/webhook', callback(1009, 'lang:ro'))
+		expect(keyboards.at(-1)!.text).toBe('Alegeți subiectul:')
 	})
 
 	test('нажатие кнопки снимает клавиатуру именно с того сообщения, где её нажали', async () => {
 		const chatId = 1005
-		await api('/telegram/webhook', callback(chatId, 'start', { messageId: 501 }))
-		expect(clearedKeyboards).toContainEqual({ chatId: String(chatId), messageId: 501 })
-
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru', { messageId: 502 }))
 		expect(clearedKeyboards).toContainEqual({ chatId: String(chatId), messageId: 502 })
+
+		await api('/telegram/webhook', callback(chatId, 'cat:retail', { messageId: 503 }))
+		expect(clearedKeyboards).toContainEqual({ chatId: String(chatId), messageId: 503 })
 		expect(clearedKeyboards).toHaveLength(2)
 	})
 
 	test('/start в режиме «напишите вопрос» сбрасывает меню, а не форвардится как обычный текст', async () => {
 		const chatId = 1006
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:retail')) // теперь step: 'support'
 
 		await api('/telegram/webhook', message(chatId, '/start'))
 
-		// снова экран Start, а не «Спасибо, передал оператору» на /start как на обычный текст
-		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['start'])
+		// снова стартовый экран, а не «Спасибо, передал оператору» на /start как на обычный текст
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru'])
 		expect(texts).toHaveLength(0)
 		expect(await findConversationByChat(chatId)).toBeUndefined()
 
@@ -167,11 +193,11 @@ describe('Telegram-бот: навигация по меню (ничего не �
 
 	test('категория «Другое» ведёт себя так же — сразу просит написать вопрос', async () => {
 		const chatId = 1004
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:other'))
 
-		expect(keyboards).toHaveLength(3) // start + lang/категории + просьба написать (с кнопкой назад)
+		expect(keyboards).toHaveLength(3) // приветствие+язык + категории + просьба написать (с кнопкой назад)
 		expect(keyboards.at(-1)?.text).toMatch(/опишите вашу проблему/i)
 		expect(await findConversationByChat(chatId)).toBeUndefined()
 	})
@@ -182,7 +208,7 @@ describe('Telegram-бот: свободный текст после выбора
 		const chatId = 2001
 		const admin = await connectWs(adminToken)
 
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:app'))
 		expect(await findConversationByChat(chatId)).toBeUndefined() // всё ещё нет беседы
@@ -204,7 +230,7 @@ describe('Telegram-бот: свободный текст после выбора
 		const chatId = 2005
 		const admin = await connectWs(adminToken)
 
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:app'))
 		await api('/telegram/webhook', message(chatId, 'первое сообщение'))
@@ -223,7 +249,7 @@ describe('Telegram-бот: свободный текст после выбора
 
 		// человек вернулся позже с другой проблемой — снова проходит меню,
 		// выбирает другую категорию: тема должна прийти заново, уже новая
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 		await api('/telegram/webhook', message(chatId, 'теперь другой вопрос'))
@@ -242,7 +268,7 @@ describe('Telegram-бот: свободный текст после выбора
 		const chatId = 2004
 		const admin = await connectWs(adminToken)
 
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ro'))
 		await api('/telegram/webhook', callback(chatId, 'cat:other'))
 		await api('/telegram/webhook', message(chatId, 'altceva, nu se potrivește'))
@@ -256,7 +282,7 @@ describe('Telegram-бот: свободный текст после выбора
 
 	test('повторное сообщение в режиме поддержки — та же беседа, не новая', async () => {
 		const chatId = 2002
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 		await api('/telegram/webhook', message(chatId, 'первое'))
@@ -278,7 +304,7 @@ describe('Telegram-бот: свободный текст после выбора
 			)
 		})
 		try {
-			await api('/telegram/webhook', callback(chatId, 'start'))
+			await api('/telegram/webhook', message(chatId, '/start'))
 			await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 			await api('/telegram/webhook', callback(chatId, 'cat:app'))
 			await api('/telegram/webhook', message(chatId, 'первое вне графика'))
@@ -294,7 +320,7 @@ describe('Telegram-бот: свободный текст после выбора
 
 	test('ответ оператора из админки дублируется в тот же чат Telegram', async () => {
 		const chatId = 2003
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:retail'))
 		await api('/telegram/webhook', message(chatId, 'вопрос из телеграма'))
@@ -316,13 +342,13 @@ describe('Telegram-бот: фото/картинка — доходит до а�
 		await api('/telegram/webhook', photoMessage(chatId, 'f1'))
 
 		expect(await findConversationByChat(chatId)).toBeUndefined()
-		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['start']) // showStart
+		expect(lastKeyboardButtons().map(b => b.data)).toEqual(['lang:ro', 'lang:ru']) // showStart
 	})
 
 	test('фото в режиме поддержки — скачивается, сохраняется, доходит до админа с подписью', async () => {
 		const chatId = 3002
 		const admin = await connectWs(adminToken)
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:app'))
 
@@ -340,7 +366,7 @@ describe('Telegram-бот: фото/картинка — доходит до а�
 	test('картинка-документ (без сжатия) — mime берётся из document.mime_type', async () => {
 		const chatId = 3003
 		const admin = await connectWs(adminToken)
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 
@@ -355,7 +381,7 @@ describe('Telegram-бот: фото/картинка — доходит до а�
 
 	test('документ не-картинка — не обрабатывается как фото, просто 200', async () => {
 		const chatId = 3004
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 		registerFakeFile('f4', 'documents/report.pdf')
@@ -367,7 +393,7 @@ describe('Telegram-бот: фото/картинка — доходит до а�
 
 	test('скачать файл не удалось — сообщение об ошибке, беседа не заводится', async () => {
 		const chatId = 3005
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 		// не регистрируем f5 — downloadTelegramFile вернёт null
@@ -381,7 +407,7 @@ describe('Telegram-бот: фото/картинка — доходит до а�
 	test('ответ оператора с картинкой — дублируется в Telegram как sendPhoto с публичным URL', async () => {
 		const chatId = 3006
 		const admin = await connectWs(adminToken)
-		await api('/telegram/webhook', callback(chatId, 'start'))
+		await api('/telegram/webhook', message(chatId, '/start'))
 		await api('/telegram/webhook', callback(chatId, 'lang:ru'))
 		await api('/telegram/webhook', callback(chatId, 'cat:site'))
 		registerFakeFile('f6')

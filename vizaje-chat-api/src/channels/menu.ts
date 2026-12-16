@@ -7,6 +7,17 @@ export type CategoryId = 'retail' | 'app' | 'site' | 'other'
 export const GREETING =
 	'Здравствуйте! 👋 Я бот поддержки Vizaje-Nica.\nВыберите язык:'
 
+export const SITE_URL = 'https://vizaje-nica.com'
+
+// Первое сообщение Telegram-бота после /start. Язык ещё не выбран — поэтому
+// на румынском (основной язык аудитории) + выбор языка на обоих. Если выбрали
+// русский, тот же текст приходит по-русски (см. showCategories в telegram/flow.ts)
+export const WELCOME: Record<Lang, string> = {
+	ro: `Bună! 👋 Bine ați venit la Vizaje-Nica.\n\nÎntrebați-ne despre comenzi, livrare sau produse — un operator vă răspunde chiar aici, în acest chat.\n\n🌐 Site-ul nostru: ${SITE_URL}`,
+	ru: `Здравствуйте! 👋 Добро пожаловать в Vizaje-Nica.\n\nСпросите нас о заказах, доставке или товарах — оператор ответит прямо здесь, в этом чате.\n\n🌐 Наш сайт: ${SITE_URL}`
+}
+export const LANGUAGE_PROMPT = 'Alegeți limba · Выберите язык'
+
 export const CATEGORY_LABELS: Record<CategoryId, Record<Lang, string>> = {
 	retail: { ru: 'Розница', ro: 'Cu amănuntul' },
 	app: { ru: 'Приложение', ro: 'Aplicație' },

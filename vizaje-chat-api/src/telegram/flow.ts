@@ -6,8 +6,9 @@ import {
 	ASK_TEXT_PROMPT,
 	BACK_LABEL,
 	CATEGORY_LABELS,
-	GREETING,
+	LANGUAGE_PROMPT,
 	THANKS_FORWARDED,
+	WELCOME,
 	offlineReplyText,
 	type CategoryId,
 	type Lang
@@ -56,31 +57,29 @@ const withBack = (lang: Lang, rows: Button[][]): Button[][] => [
 	[{ text: BACK_LABEL[lang], data: 'back' }]
 ]
 
+// Telegram сам шлёт /start при нажатии «Start» под описанием бота — отдельная
+// кнопка «Start» здесь была бы просьбой нажать то, что человек уже нажал
 async function showStart(chatId: string) {
-	setChatState(sessionIdForChat(chatId), { step: 'entry' })
-	await sendTelegramButtons(chatId, 'Добро пожаловать! / Bun venit!', [
-		[{ text: '▶️ Start', data: 'start' }]
-	])
-}
-
-async function showLanguage(chatId: string) {
 	setChatState(sessionIdForChat(chatId), { step: 'lang' })
-	await sendTelegramButtons(chatId, GREETING, [
+	await sendTelegramButtons(chatId, `${WELCOME.ro}\n\n${LANGUAGE_PROMPT}`, [
 		[
-			{ text: '🇷🇺 Русский', data: 'lang:ru' },
-			{ text: '🇷🇴 Română', data: 'lang:ro' }
+			{ text: '🇷🇴 Română', data: 'lang:ro' },
+			{ text: '🇷🇺 Русский', data: 'lang:ru' }
 		]
 	])
 }
 
-async function showCategories(chatId: string, lang: Lang) {
+// withWelcome — приветствие первого экрана было на румынском; тем, кто выбрал
+// русский, дублируем его по-русски прямо над выбором темы (одним сообщением)
+async function showCategories(chatId: string, lang: Lang, withWelcome = false) {
 	setChatState(sessionIdForChat(chatId), { step: 'category', lang })
 	const rows: Button[][] = CATEGORY_IDS.map(id => [
 		{ text: CATEGORY_LABELS[id][lang], data: `cat:${id}` }
 	])
+	const prompt = lang === 'ru' ? 'Выберите тему:' : 'Alegeți subiectul:'
 	await sendTelegramButtons(
 		chatId,
-		lang === 'ru' ? 'Выберите тему:' : 'Alegeți subiectul:',
+		withWelcome ? `${WELCOME[lang]}\n\n${prompt}` : prompt,
 		withBack(lang, rows)
 	)
 }
@@ -229,10 +228,12 @@ export async function handleTelegramCallback(
 	if (messageId !== undefined) await clearTelegramKeyboard(chatId, messageId)
 	const state = getChatState(sessionIdForChat(chatId))
 
-	if (data === 'start') return showLanguage(chatId)
+	// кнопка «▶️ Start» из сообщений, отправленных до того, как её убрали
+	if (data === 'start') return showStart(chatId)
 
 	if (data.startsWith('lang:')) {
-		return showCategories(chatId, data.slice(5) as Lang)
+		const lang = data.slice(5) as Lang
+		return showCategories(chatId, lang, lang === 'ru')
 	}
 
 	if (data.startsWith('cat:')) {
@@ -242,7 +243,6 @@ export async function handleTelegramCallback(
 
 	if (data === 'back') {
 		if (state.step === 'support' && state.lang) return showCategories(chatId, state.lang)
-		if (state.step === 'category') return showLanguage(chatId)
 		return showStart(chatId)
 	}
 }

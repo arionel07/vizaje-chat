@@ -54,6 +54,9 @@ let keyboardSender: KeyboardSender = async (chatId, text, rows) => {
 			body: JSON.stringify({
 				chat_id: chatId,
 				text,
+				// в приветствии есть ссылка на сайт — без этого под текстом
+				// раздувается карточка-превью, а кнопки уезжают вниз
+				link_preview_options: { is_disabled: true },
 				reply_markup: {
 					inline_keyboard: rows.map(row =>
 						row.map(b => ({ text: b.text, callback_data: b.data }))
