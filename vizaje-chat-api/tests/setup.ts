@@ -16,6 +16,9 @@ if (!/test/i.test(new URL(url).pathname)) {
 
 process.env.DATABASE_URL = url
 process.env.JWT_SECRET = 'test-secret'
+// оператор, у которого просмотр беседы не отмечает её прочитанной
+// (см. tests/conversations.test.ts, «тихий» просмотр)
+process.env.SILENT_READ_EMAILS = 'silent@test.io'
 // отдельная папка, не "./uploads" из .env — чтобы тестовые файлы не оседали
 // рядом с настоящими загрузками при локальном запуске
 process.env.UPLOAD_DIR = './uploads-test'
