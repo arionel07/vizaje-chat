@@ -24,6 +24,10 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
       TRUST_PROXY: "true"
       PORT: 3001
+      # email'ы операторов (через запятую), у которых просмотр беседы не
+      # отмечает её прочитанной — см. README, таблица переменных. Пусто — у всех
+      # обычное поведение
+      SILENT_READ_EMAILS: ${SILENT_READ_EMAILS:-}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       UPLOAD_DIR: /app/uploads
